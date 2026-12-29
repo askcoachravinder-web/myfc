@@ -1,0 +1,821 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyFC — Systemic Constellations · Interactive Mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#FFFFFF; --card:#FFFFFF; --ink:#2B2620; --muted:#7A6F5E;
+  --accent:#B5502A; --accent-d:#96401F; --sage:#7D8C6F; --gold:#C9A227;
+  --line:#DDD3C0; --board:#EFE7D8; --radius:14px;
+  --shadow:0 10px 30px rgba(43,38,32,.10),0 2px 8px rgba(43,38,32,.06);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3,.serif{font-family:Fraunces,Georgia,serif;line-height:1.15;margin:0}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:7px 12px}
+button:hover{border-color:#C9B99A}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button.primary:hover{background:var(--accent-d)}
+button.ghost{background:transparent}
+button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+input,textarea,select{font:inherit;border:1px solid var(--line);border-radius:9px;padding:7px 10px;background:#fff;color:var(--ink);width:100%}
+label{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+small{color:var(--muted)}
+/* ---- frame / tabs ---- */
+.mockbar{position:sticky;top:0;z-index:50;background:#2B2620;color:#F7F3EC;display:flex;gap:8px;align-items:center;padding:10px 18px;flex-wrap:wrap}
+.mockbar b{font-family:Fraunces,serif;font-size:18px;margin-right:auto}
+.mockbar b span{color:#E8A37C}
+.mockbar button{background:transparent;color:#F7F3EC;border-color:#574C3C}
+.mockbar button.on{background:#F7F3EC;color:#2B2620;border-color:#F7F3EC}
+.screen{display:none;max-width:1240px;margin:0 auto;padding:28px 20px 60px}
+.screen.on{display:block}
+/* ---- landing ---- */
+.hero{display:grid;grid-template-columns:1.05fr .95fr;gap:36px;align-items:center;padding:18px 0 36px}
+.hero h1{font-size:52px;font-weight:700}
+.hero h1 em{color:var(--accent);font-style:normal}
+.hero p{color:var(--muted);font-size:17px;max-width:52ch}
+.cta-row{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+.cta-row button{padding:12px 20px;font-size:16px}
+.miniboard{background:var(--board);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);min-height:330px;position:relative;overflow:hidden}
+.miniboard .note{position:absolute;left:16px;bottom:14px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:10px 0 34px}
+.step{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+.step b.n{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--sage);color:#fff;margin-bottom:10px}
+.pricing{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:14px 0 8px}
+.plan{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:24px;position:relative}
+.plan.pop{border:2px solid var(--accent);box-shadow:var(--shadow)}
+.plan .price{font-family:Fraunces,serif;font-size:38px}
+.plan ul{padding-left:18px;color:var(--muted)}
+.badge{position:absolute;top:-12px;right:16px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px}
+@media(max-width:900px){.hero,.steps,.pricing{grid-template-columns:1fr}.hero h1{font-size:38px}}
+/* ---- board app ---- */
+.app{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);overflow:hidden}
+.topbar{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap;position:relative}
+.topbar button,.subbar button,.timer{white-space:nowrap}
+.subbar{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap;background:#fff}
+.subbar .phases{display:flex}
+.tools-wrap{position:relative;display:inline-block}
+.tools-panel{position:absolute;top:calc(100% + 8px);left:0;z-index:60;width:230px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:8px}
+.tools-panel[hidden]{display:none}
+.tools-panel button{display:flex;justify-content:space-between;align-items:center;width:100%;border:none;background:none;padding:8px 10px;border-radius:8px;text-align:left}
+.tools-panel button:hover{background:#F0F0EF}
+.tools-panel .sep{height:1px;background:var(--line);margin:6px 4px}
+.zoomwrap{align-items:center;gap:6px}
+.zoomwrap button{padding:6px 10px}
+#zoomLabel{font-variant-numeric:tabular-nums;font-weight:600;min-width:44px;text-align:center}
+.fitrow{align-items:center;gap:8px}
+.ctxmenu{position:absolute;z-index:50;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:6px;min-width:205px}
+.ctxmenu[hidden]{display:none}
+.ctxmenu button{display:flex;justify-content:space-between;gap:14px;width:100%;border:none;background:none;padding:7px 9px;border-radius:8px;text-align:left}
+.ctxmenu button:hover{background:#F0F0EF}
+.ctxmenu .sep{height:1px;background:var(--line);margin:5px 4px}
+.repbox{position:absolute;left:14px;top:14px;z-index:30;width:172px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.repbox-head{display:flex;align-items:center;gap:6px;padding:7px 9px;cursor:grab;border-bottom:1px solid var(--line);font-size:13px;touch-action:none}
+.repbox-head b{margin-right:auto}
+.repbox-dups{display:flex;gap:4px}
+.repbox-dups button{padding:2px 7px;font-size:11px;border-radius:6px}
+.repbox-dups button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.repbox-body{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px}
+.repbox-body[hidden]{display:none}
+.repbox-body button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;font-size:11px;font-weight:600;cursor:grab}
+.repbox-body button:active{cursor:grabbing}
+.repbox-body small{grid-column:1/-1;text-align:center}
+.rep .rsz{position:absolute;right:-12px;bottom:22px;width:14px;height:14px;background:#2470C9;border:2px solid #fff;border-radius:3px;display:none;z-index:6;cursor:nwse-resize;box-shadow:0 1px 4px rgba(0,0,0,.3);transition:opacity .35s ease}
+.rep.sel .rsz{display:block}
+.board.panning{cursor:grabbing!important}
+.topbar .sess b{font-size:16px}
+.phases{display:flex;gap:4px;flex-wrap:wrap}
+.phase{font-size:12px;font-weight:600;padding:5px 10px;border-radius:999px;background:#F0F0EF;color:var(--muted);border:1px solid transparent}
+.phase.on{background:var(--ink);color:#fff}
+.timer{font-variant-numeric:tabular-nums;font-weight:700;font-size:18px;background:#F0F0EF;border:1px solid var(--line);padding:6px 12px;border-radius:10px}
+.timer.live{color:var(--accent);border-color:var(--accent)}
+.work{display:grid;grid-template-columns:1fr 290px;min-height:560px}
+@media(max-width:1000px){.work{grid-template-columns:1fr}}
+.rail{border-right:1px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:14px;background:#FFFFFF}
+.drawer{border-left:1px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:14px;background:#FFFFFF;overflow:auto;max-height:720px}
+@media(max-width:1000px){.rail,.drawer{border:0}}
+.tray{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tray button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;font-size:12px;font-weight:600}
+.skins{display:flex;gap:8px}
+.skin{width:34px;height:34px;border-radius:50%;padding:0;border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}
+.skin.on{box-shadow:0 0 0 2px var(--accent)}
+.stage{position:relative;background:#F4F4F3;overflow:hidden;display:flex;align-items:center;justify-content:center;padding:18px}
+.board{position:relative;width:min(860px,100%);aspect-ratio:1.55;background:var(--board);border:1px solid #CDBFA5;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.5),0 6px 20px rgba(43,38,32,.12);transform-origin:center;touch-action:none;overflow:hidden}
+.board.slate{background:#4A4A44}.board.forest{background:#DCE3D2}.board.linen{background:#EFE7D8}
+.board::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(43,38,32,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(43,38,32,.05) 1px,transparent 1px);background-size:44px 44px;pointer-events:none}
+.zone{position:absolute;border:1.5px dashed #8A7B5F;border-radius:12px;background:rgba(125,140,111,.14);pointer-events:none}
+.zone span{position:absolute;top:6px;left:10px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6B5D43}
+.boardtext{position:absolute;font-family:Fraunces,serif;font-size:17px;color:#5C4F38;pointer-events:none}
+.arrow{position:absolute;height:2px;background:#8A7B5F;transform-origin:left center;pointer-events:none}
+.arrow::after{content:"";position:absolute;right:-1px;top:-5px;border-left:9px solid #8A7B5F;border-top:6px solid transparent;border-bottom:6px solid transparent}
+.rep{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;transform:translate(-50%,-50%);cursor:grab;user-select:none;touch-action:none}
+.rep:active{cursor:grabbing}
+.rep .fig{width:52px;height:52px;flex:none;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;position:relative;z-index:2;transition:outline-color .45s ease}
+.board.idle .rep.sel .fig{outline-color:transparent}
+.board.idle #floatPal{opacity:0;pointer-events:none}
+.board.idle .rep .rot,.board.idle .rep .rsz{opacity:0;pointer-events:none}
+.rep .fig svg{width:100%;height:100%;display:block;filter:drop-shadow(0 4px 6px rgba(43,38,32,.28))}
+.rep .fig.k-square{border-radius:20%}
+.rep .lbl{margin-top:3px;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:999px;padding:1px 8px;font-size:12px;font-weight:600;white-space:nowrap;z-index:3}
+.rep .lbl-edit{margin-top:3px;background:#fff;border:1.5px solid var(--accent);border-radius:8px;padding:2px 8px;font-size:12px;font-weight:600;text-align:center;z-index:30;cursor:text;width:120px;box-shadow:0 4px 14px rgba(43,38,32,.18)}
+.rep.sel .fig{outline:3px solid var(--accent);outline-offset:2px}
+.rep .rot{position:absolute;top:-24px;left:50%;margin-left:-10px;width:20px;height:20px;border-radius:50%;background:#fff;border:1px solid var(--accent);color:var(--accent);display:none;place-items:center;font-size:12px;z-index:5;cursor:grab;transition:opacity .35s ease}
+.floatpal{position:absolute;z-index:20;display:none;gap:4px;align-items:center;background:rgba(255,255,255,.97);border:1px solid var(--line);border-radius:6px;padding:6px 8px;box-shadow:var(--shadow);transform:translate(-50%,calc(-100% - 72px));transition:opacity .35s ease}
+.floatpal .sw{width:18px;height:18px}
+.mixwrap{position:relative;display:inline-grid;place-items:center}
+.mixwrap .plus{position:absolute;right:-3px;top:-6px;font-size:12px;font-weight:800;color:var(--accent);pointer-events:none;text-shadow:0 0 3px #fff,0 0 3px #fff}
+#customCol{-webkit-appearance:none;appearance:none;width:20px;height:20px;border-radius:0;border:2px solid #fff;box-shadow:0 0 0 1px var(--line);padding:0;cursor:pointer;background:conic-gradient(#e74c3c,#f39c12,#f1c40f,#27ae60,#2980b9,#8e44ad,#e74c3c)}
+#customCol::-webkit-color-swatch-wrapper{padding:0}
+#customCol::-webkit-color-swatch{border-radius:0;border:none}
+#customCol::-moz-color-swatch{border-radius:0;border:none}
+#customCol.on{box-shadow:0 0 0 2px var(--accent)}
+.rep.sel .rot{display:grid}
+.blind .rep .lbl{display:none}
+.stagebar{display:flex;gap:8px;align-items:center;padding:10px 16px;border-top:1px solid var(--line);flex-wrap:wrap;background:#FFFFFF}
+.snaps{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.snap{display:flex;flex-direction:column;gap:2px;padding:6px;background:#fff}
+.snap .dots{position:relative;width:74px;height:44px;background:var(--board);border:1px solid var(--line);border-radius:6px}
+.snap .dots i{position:absolute;width:7px;height:7px;border-radius:50%;transform:translate(-50%,-50%)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row>*{flex:1}.row .fit{flex:0}
+.swatches{display:flex;gap:6px}
+.sw{width:28px;height:28px;border-radius:0;padding:0;border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}
+.sw.on{box-shadow:0 0 0 2px var(--accent)}
+.persp{background:#efe7d8;border:1px solid var(--line);border-radius:12px;padding:12px}
+.pstrip{display:flex;align-items:flex-end;gap:10px;min-height:76px;border-bottom:2px solid #B7A888;padding:0 6px 6px;margin-top:8px}
+.pfig{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:600}
+.pfig .dot{border-radius:50%;display:grid;place-items:center;color:#fff;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.pfig.off{opacity:.35}
+.pfig button.go{padding:1px 7px;font-size:11px;border-radius:999px}
+.kbd{font-size:11px;background:#EFE9DC;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px}
+.overlay{position:fixed;inset:0;background:rgba(43,38,32,.55);display:none;place-items:center;z-index:80}
+.overlay.on{display:grid}
+.breath{background:var(--card);border-radius:18px;padding:34px;text-align:center;max-width:420px;width:calc(100% - 40px)}
+.bcircle{width:130px;height:130px;margin:16px auto;border-radius:50%;background:var(--sage);display:grid;place-items:center;color:#fff;font-weight:700;animation:br 8s ease-in-out infinite}
+@keyframes br{0%,100%{transform:scale(.78)}50%{transform:scale(1.08)}}
+@media(prefers-reduced-motion:reduce){.bcircle{animation:none}}
+/* summary */
+.sumgrid{display:grid;grid-template-columns:1.15fr .85fr;gap:20px}
+@media(max-width:900px){.sumgrid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow)}
+.log li{margin:6px 0;color:#4C4335}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);background:var(--ink);color:#fff;padding:10px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:.25s;z-index:90;font-weight:600}
+.toast.on{opacity:1;transform:translateX(-50%)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+</style>
+</head>
+<body>
+
+<nav class="mockbar" aria-label="Mockup screens">
+  <b>My<span>FC</span> <small style="color:#B9AC95;font-family:Inter;font-size:12px">interactive mockup · v1 plan</small></b>
+  <button data-screen="landing" class="on">1 · Landing &amp; pricing</button>
+  <button data-screen="board">2 · Facilitator board</button>
+  <button data-screen="summary">3 · Client summary</button>
+</nav>
+
+<!-- ============ S1 LANDING ============ -->
+<section class="screen on" id="screen-landing">
+  <div class="hero">
+    <div>
+      <small style="font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)">Family &amp; systemic constellations, online</small>
+      <h1>See the system.<br><em>Move what matters.</em></h1>
+      <p>MyFC is a calm constellation board for facilitators working over Zoom or Meet. Place representatives, turn them, step into their view — then send your client a summary that tells the story of the session.</p>
+      <div class="cta-row">
+        <button class="primary" onclick="go('board')">Try the board →</button>
+        <button onclick="go('board')">Watch a 2-min tutorial</button>
+      </div>
+      <p><small>Free 40-minute session · No card required · Clients need no account</small></p>
+    </div>
+    <div class="miniboard" aria-hidden="true">
+      <div class="boardtext" style="left:38%;top:58%">“I can finally look at her.”</div>
+      <div class="note">Snapshot saved · <b>“Resolution”</b> — export ready</div>
+    </div>
+  </div>
+
+  <div class="steps">
+    <div class="step"><b class="n">1</b><h3 class="serif">Set up in minutes</h3><p>Pick a template — family, organisation, inner parts, a decision — or start blank. Preparation time never counts against your session.</p></div>
+    <div class="step"><b class="n">2</b><h3 class="serif">Facilitate over any video call</h3><p>You hold the board and share your screen. Drag, turn and resize representatives exactly as you would in the room — near, far, facing, turned away.</p></div>
+    <div class="step"><b class="n">3</b><h3 class="serif">Keep the story</h3><p>Named snapshots, a movement log and a client summary page — so next session starts where this one resolved, not from scratch.</p></div>
+  </div>
+
+  <h2 class="serif" style="font-size:32px">Simple pricing — board tools on every plan</h2>
+  <div class="pricing">
+    <div class="plan"><h3 class="serif">Free</h3><div class="price">$0</div><p><small>40-minute session</small></p><ul><li>Full board tools</li><li>Export diagram &amp; notes</li><li>1 session at a time</li></ul><button style="width:100%" onclick="go('board')">Start free</button></div>
+    <div class="plan"><h3 class="serif">Wallet</h3><div class="price">$5</div><p><small>top-up · pay per minute used</small></p><ul><li>Everything in Free</li><li>Charged for actual minutes — no wasted 2-hr blocks</li><li>Balance never expires · session never stops mid-work</li></ul><button style="width:100%" onclick="go('board')">Top up wallet</button></div>
+    <div class="plan pop"><span class="badge">Most popular</span><h3 class="serif">Pro</h3><div class="price">$7</div><p><small>per month, cancel anytime</small></p><ul><li><b>Unlimited session time</b></li><li>All templates &amp; priority support</li><li>Unlimited snapshots &amp; summaries</li></ul><button class="primary" style="width:100%" onclick="go('board')">Go Pro</button></div>
+  </div>
+  <p><small>Plans differ by session time only — the board is never held back. Meet MyFC in the <a href="#" onclick="go('board');return false">interactive board mockup →</a></small></p>
+</section>
+
+<!-- ============ S2 BOARD ============ -->
+<section class="screen" id="screen-board">
+  <div class="app">
+    <!-- navbar order mirrors Let's Constellate for switchers: Home · Undo/Redo · Front/Back · Tools · Zoom · Pan · Account -->
+    <div class="topbar">
+      <button id="btnHome" title="Home">⌂ Home</button>
+      <button id="undo" title="Back Step — Ctrl+Z">↩</button>
+      <button id="redo" title="Forward Step">↪</button>
+      <button id="btnFront" title="Move rep to front">⤒ Front</button>
+      <button id="btnBack" title="Move rep to back — Ctrl+B">⤓ Back</button>
+      <span class="tools-wrap">
+        <button id="btnTools" aria-haspopup="true" aria-expanded="false" title="Tool Box — Ctrl+E">🧰 Tools ▾</button>
+        <div class="tools-panel" id="toolsPanel" hidden role="menu" aria-label="Tools">
+          <button data-tool="hand">✋ Hand <small>draw shapes</small></button>
+          <button data-tool="text">T Text</button>
+          <button data-tool="shapes">⬜ Shapes</button>
+          <button data-tool="emoji">🙂 Emoji</button>
+          <button data-tool="image">🖼 Image</button>
+          <button data-tool="arrow">➔ Arrow</button>
+          <button data-tool="pen">✎ Pen</button>
+          <button data-tool="brush">🖌 Brush</button>
+          <div class="sep"></div>
+          <button data-tool="background">🎨 Board background</button>
+          <button data-tool="delete">🗑 Delete</button>
+          <button data-tool="group">Group <small>Ctrl+G</small></button>
+          <button data-tool="ungroup">Ungroup</button>
+        </div>
+      </span>
+      <span class="row zoomwrap fitrow" aria-label="Zoom">
+        <button id="zOut" aria-label="Zoom out">−</button><span id="zoomLabel">100%</span><button id="zIn" aria-label="Zoom in">+</button><button id="zFit" title="Fit board">⛶</button>
+      </span>
+      <button id="btnPan" aria-pressed="false" title="Move the board">✋ Pan</button>
+      <span class="row fitrow" style="margin-left:auto">
+        <button id="btnBlind" aria-pressed="false" title="Blind mode — hide all labels">◉ Blind</button>
+        <button id="btnSnapTop" title="Session snapshot — Ctrl+S">＋ Snapshot</button>
+        <span class="timer" id="timer" aria-live="off">00:00</span>
+        <button class="primary" id="btnSession">▶ Start session</button>
+        <button id="btnAccount" title="Account details and Settings">⚙</button>
+      </span>
+    </div>
+    <div class="subbar">
+      <span class="sess"><b>Session — “Family”</b> <small>Client: S. · “Find my place with Mum”</small></span>
+      <button class="ghost fit" id="btnPhases" aria-expanded="true">Phases ▾</button>
+      <div class="phases" id="phases" role="tablist" aria-label="Session phase">
+        <button class="phase">Arrive</button><button class="phase">Clarify</button><button class="phase on">Set up</button><button class="phase">Explore</button><button class="phase">Resolve</button><button class="phase">Integrate</button>
+      </div>
+      <span class="row fitrow" style="margin-left:auto">
+        <button id="btnGround">Grounding</button>
+        <button class="ghost" id="btnEnd" onclick="go('summary')">End &amp; summary →</button>
+      </span>
+    </div>
+
+    <div class="work">
+      <!-- canvas (Rep Box floats over the stage, like Let's Constellate) -->
+      <div class="stage">
+        <div class="repbox" id="repBox" aria-label="Rep box">
+          <div class="repbox-head" id="repBoxHead">
+            <b>Reps</b>
+            <span class="repbox-dups" role="group" aria-label="Duplicates">
+              <button data-dup="1" class="on">×1</button><button data-dup="2">×2</button><button data-dup="3">×3</button>
+            </span>
+            <button id="repBoxMin" title="Minimise rep box" aria-expanded="true">–</button>
+          </div>
+          <div class="repbox-body" id="repBoxBody">
+            <button data-add="person" data-c="#7FD08A" draggable="true"><svg viewBox="0 0 100 100" width="24" height="24" aria-hidden="true"><path d="M50 50 L19 11 A50 50 0 1 0 81 11 Z" fill="#7FD08A"/></svg><span>Circle</span></button>
+            <button data-add="child" data-c="#2456C8" draggable="true"><svg viewBox="0 0 100 100" width="24" height="24" aria-hidden="true"><path d="M14 14 H36 L50 33 L64 14 H86 Q92 14 92 22 V82 Q92 90 84 90 H16 Q8 90 8 82 V22 Q8 14 14 14 Z" fill="#2456C8"/></svg><span>Square</span></button>
+            <button data-add="neutral" data-c="#1F1F1F" draggable="true"><svg viewBox="0 0 100 100" width="24" height="24" aria-hidden="true"><path d="M50 8 L92 88 L8 88 Z" fill="#1F1F1F"/></svg><span>Triangle</span></button>
+            <button data-add="object" data-c="#D93A2B" draggable="true"><svg viewBox="0 0 100 100" width="24" height="24" aria-hidden="true"><path d="M50 5 L95 50 L50 95 L5 50 Z" fill="#D93A2B"/></svg><span>Diamond</span></button>
+            <small>Drag onto board · or click (reps replenish)</small>
+          </div>
+        </div>
+        <div class="board linen" id="board" aria-label="Constellation board. Drag representatives to move them.">
+          <div class="boardtext" style="left:36%;bottom:9%">where I belong</div>
+          <div class="arrow" style="left:30%;top:74%;width:30%;transform:rotate(-8deg)"></div>
+          <div class="floatpal" id="floatPal" role="group" aria-label="Selected representative colour"></div>
+          <div class="ctxmenu" id="ctxMenu" hidden role="menu" aria-label="Representative actions">
+            <button data-act="dup">Duplicate <span class="kbd">Ctrl+D</span></button>
+            <button data-act="front">Bring to front</button>
+            <button data-act="back">Send to back <span class="kbd">Ctrl+B</span></button>
+            <button data-act="viewas">👁 View as this rep</button>
+            <div class="sep"></div>
+            <button data-act="group">Group <span class="kbd">Ctrl+G</span></button>
+            <button data-act="ungroup">Ungroup</button>
+            <div class="sep"></div>
+            <button data-act="delete">Delete <span class="kbd">Del</span></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- right drawer -->
+      <aside class="drawer" aria-label="Selected representative and notes">
+        <div>
+          <label for="repLabel">Selected representative</label>
+          <div class="row" style="margin-top:6px">
+            <input id="repLabel" value="Mother">
+            <button class="fit" id="dupRep" title="Duplicate">⧉</button>
+            <button class="fit" id="delRep" title="Remove">✕</button>
+          </div>
+          <p style="margin:6px 0 0"><small id="repMeta">—</small></p>
+        </div>
+        <p style="margin:0"><small>Colour palette floats above the selected rep on the board — click a swatch there to recolour instantly.</small></p>
+        <div><label for="rotRange">Turning — <span id="rotVal">0°</span></label>
+          <input type="range" id="rotRange" min="-180" max="180" value="0" style="margin-top:6px">
+          <div class="row" style="margin-top:6px"><button id="faceNow">Turn right</button><button id="turnAway">Turn away</button></div>
+        </div>
+        <div><label for="sizeRange">Stature / size — <span id="sizeVal">100%</span></label>
+          <input type="range" id="sizeRange" min="55" max="150" value="100" style="margin-top:6px">
+        </div>
+        <div class="persp">
+          <label>Perspective preview — “See as this rep”</label>
+          <p style="margin:4px 0 0"><small id="perspName">Select a representative:</small></p>
+          <div class="pstrip" id="pstrip"></div>
+          <p style="margin:6px 0 0"><small>Left → centre → right of their gaze · nearer = larger. Click a figure to select them.</small></p>
+        </div>
+        <div><label for="repNotes">Observation notes (this rep)</label>
+          <textarea id="repNotes" rows="2" style="margin-top:6px">Shoulders tense when Daughter looks away.</textarea></div>
+        <div><label for="sessNotes">Session notes (private)</label>
+          <textarea id="sessNotes" rows="3" style="margin-top:6px">Intention clarified. Blind setup agreed. Watch for reconciliation movement in Explore phase.</textarea></div>
+        <div><label>Board skin</label>
+          <div class="skins" style="margin-top:8px">
+            <button class="skin on" data-skin="linen" style="background:#EFE7D8" aria-label="Linen board"></button>
+            <button class="skin" data-skin="forest" style="background:#DCE3D2" aria-label="Forest board"></button>
+            <button class="skin" data-skin="slate" style="background:#4A4A44" aria-label="Slate board"></button>
+          </div>
+        </div>
+        <div><label>Shortcuts (same keys as you may know)</label>
+          <p style="margin:6px 0"><small>Ctrl+D duplicate · Ctrl+Z undo · Ctrl+G group · Ctrl+B send to back · Ctrl+E tools · Ctrl+S snapshot · <span class="kbd">←</span><span class="kbd">→</span> turn · Del remove</small></p>
+        </div>
+        <div><small>Autosaved ✓ <span id="saveState">just now</span><br>Preparation doesn't use plan time.</small></div>
+      </aside>
+    </div>
+
+    <div class="stagebar">
+      <b style="font-size:13px">Snapshots</b>
+      <div class="snaps" id="snaps"></div>
+      <button id="btnSnap">＋ Take snapshot</button>
+      <small style="margin-left:auto">Tip: try “See as Mother”, turn her toward Daughter, then snapshot.</small>
+    </div>
+  </div>
+  <p><small>Mockup controls are live: drag reps, drag the ⟳ handle above a selected rep to turn them, use ←/→ keys. Nothing leaves this page.</small></p>
+</section>
+
+<!-- ============ S3 SUMMARY ============ -->
+<section class="screen" id="screen-summary">
+  <div class="sumgrid">
+    <div class="card">
+      <small style="font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)">Session summary · shareable, no account needed</small>
+      <h2 class="serif" style="font-size:34px;margin:6px 0">“Find my place with Mum”</h2>
+      <p style="color:var(--muted)">Intention: <i>“_to feel where I belong in my family, especially with my mother.”</i></p>
+      <div class="miniboard" style="min-height:280px" id="sumBoard">
+        <div class="boardtext" style="left:36%;bottom:9%">where I belong</div>
+      </div>
+      <h3 class="serif" style="margin-top:18px">Closing words from your facilitator</h3>
+      <p>“Notice how your place didn’t move as far as you expected — it was Mum who turned. Carry that image with you this week, and we’ll look again at what has settled.”</p>
+      <div class="row">
+        <button class="primary" onclick="toast('PDF downloaded (mockup)')">Download PDF</button>
+        <button onclick="toast('Client link copied — revocable anytime (mockup)')">Copy client link</button>
+        <button onclick="go('board')">← Back to board</button>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <h3 class="serif">How the constellation moved</h3>
+        <ul class="log" id="movLog">
+          <li><b>Beginning</b> — Daughter placed far from Mother, facing away.</li>
+          <li><b>Set up</b> — Mother turned toward Grandmother; tension reported.</li>
+          <li><b>Turning point</b> — Mother turned to face Daughter; Daughter moved one step closer.</li>
+          <li><b>Resolution</b> — Father moved beside Mother; Daughter centred, facing them both.</li>
+        </ul>
+        <p><small>Generated from the session movement log — facts only, interpretation stays with your facilitator.</small></p>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <h3 class="serif">Snapshot story</h3>
+        <div class="snaps" id="sumSnaps" style="margin-top:10px"></div>
+        <div class="row" style="margin-top:12px"><button onclick="toast('Compare view (mockup)')">Compare two snapshots</button><button onclick="toast('PNG exported (mockup)')">Export PNG</button></div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <h3 class="serif">Next steps</h3>
+        <p><small>Facilitator note: revisit in 4 weeks — “target vs actual” comparison uses these snapshots.</small></p>
+        <button style="width:100%" onclick="go('landing')">See plans — Free · Flex · Pro</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- grounding overlay -->
+<div class="overlay" id="ground" role="dialog" aria-label="Grounding break">
+  <div class="breath">
+    <small style="font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)">Pause · grounding</small>
+    <h2 class="serif" style="font-size:28px;margin-top:6px">Take a breath together</h2>
+    <div class="bcircle" id="breathTxt">breathe in</div>
+    <p style="color:var(--muted)">Session timer is paused. Return when you’re ready — the board will wait.</p>
+    <div class="row"><button onclick="cycleBreak()">2-min break timer</button><button class="primary" id="closeGround">Back to the board</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const board=$('#board');
+/* core 8 (light/dark blue, light/dark green, pink, red, yellow, black) + rest; square swatches fit all 14 in one row */
+const COLORS=['#74B9E8','#2456C8','#7FD08A','#1F7A3A','#EC6FAE','#D93A2B','#F0B400','#1F1F1F','#F07D1A','#7D8C6F','#B5502A','#5B6B8A','#C9A227','#8A7B5F'];
+let seq=0;
+let reps=[
+ {id:++seq,label:'Mother',kind:'person',c:'#7FD08A',x:38,y:42,rot:55,size:100,notes:'Shoulders tense when Daughter looks away.'},
+ {id:++seq,label:'Daughter (client)',kind:'person',c:'#D93A2B',x:62,y:52,rot:-95,size:95,notes:'Feels “outside the circle”.'},
+ {id:++seq,label:'Father',kind:'person',c:'#2456C8',x:30,y:66,rot:20,size:105,notes:''},
+ {id:++seq,label:'Grandmother',kind:'person',c:'#1F1F1F',x:18,y:30,rot:130,size:80,notes:'Longing reported.'},
+ {id:++seq,label:'The symptom',kind:'object',c:'#F0B400',x:74,y:34,rot:0,size:70,notes:''},
+];
+let sel=reps[0].id, blind=false, zooms=1, hist=[], future=[], snaps=[], moves=0;
+
+function el(html){const t=document.createElement('template');t.innerHTML=html.trim();return t.content.firstElementChild}
+function pushHist(){hist.push(JSON.stringify(reps));if(hist.length>60)hist.shift();future=[]}
+/* Pac-Man style tokens: the mouth/notch/point always faces "up" locally;
+   rotating the element by the rep's rotation points the mouth along their gaze. */
+const PAC='M50 50 L19 11 A50 50 0 1 0 81 11 Z';
+/* token sized by real width/height (not transform scale) so the label below moves proportionally with size */
+function applyFig(fig,r){
+  if(!fig) return;
+  const s=52*r.size/100;
+  fig.style.width=s+'px'; fig.style.height=s+'px';
+  fig.style.transform=`rotate(${r.rot}deg)`;
+}
+function shapeSVG(kind,color){
+  if(kind==='object') return `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 5 L95 50 L50 95 L5 50 Z" fill="${color}"/></svg>`;
+  if(kind==='neutral') return `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 8 L92 88 L8 88 Z" fill="${color}"/></svg>`;
+  if(kind==='child') return `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M14 14 H36 L50 33 L64 14 H86 Q92 14 92 22 V82 Q92 90 84 90 H16 Q8 90 8 82 V22 Q8 14 14 14 Z" fill="${color}"/></svg>`;
+  return `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="${PAC}" fill="${color}"/></svg>`;
+}
+
+function render(){
+  board.querySelectorAll('.rep').forEach(n=>n.remove());
+  reps.forEach(r=>{
+    const d=el(`<div class="rep ${r.id===sel?'sel':''}" data-id="${r.id}" style="left:${r.x}%;top:${r.y}%" tabindex="0" role="button" aria-label="${r.label}">
+      <span class="rot" data-rot="${r.id}" title="Drag or click to turn">⟳</span>
+      <span class="rsz" data-rsz="${r.id}" title="Drag to resize"></span>
+      <span class="fig${r.kind==='child'?' k-square':''}" style="width:${52*r.size/100}px;height:${52*r.size/100}px;transform:rotate(${r.rot}deg)">${shapeSVG(r.kind,r.c)}</span>
+      <span class="lbl">${r.label}</span></div>`);
+    d.querySelector('.fig').style.setProperty('--x',1);
+    // mouth/notch/point faces along gaze: rotate the token; real width/height keeps label proportional
+    applyFig(d.querySelector('.fig'),r);
+    board.appendChild(d);
+  });
+  const r=reps.find(x=>x.id===sel);
+  if(r){
+    $('#repLabel').value=r.label; $('#repNotes').value=r.notes||'';
+    $('#rotRange').value=((r.rot+180)%360+360)%360-180=== -180?180:((r.rot+180)%360+360)%360-180;
+    $('#rotVal').textContent=Math.round(r.rot)+'°'; $('#sizeRange').value=r.size; $('#sizeVal').textContent=r.size+'%';
+    $('#repMeta').textContent=`${r.kind} · ${r.x<50?'left':'right'} side of board · ${moves} move${moves===1?'':'s'} this session`;
+    $('#perspName').textContent=`What ${r.label} can see:`;
+    $$('#floatPal .sw').forEach(b=>b.classList.toggle('on',b.dataset.c===r.c));
+    const cp=$('#customCol');
+    if(cp){cp.value=r.c; cp.classList.toggle('on',!COLORS.some(c=>c.toLowerCase()===r.c.toLowerCase()))}
+    placePal(r);
+  }
+  renderPersp(); renderSnaps();
+}
+
+/* perspective: figures inside ±60° cone of selected rep's facing */
+function renderPersp(){
+  const strip=$('#pstrip'); strip.innerHTML='';
+  const me=reps.find(x=>x.id===sel); if(!me){strip.innerHTML='<small>Select a rep on the board.</small>';return}
+  const items=reps.filter(o=>o.id!==me.id).map(o=>{
+    const dx=o.x-me.x, dy=(o.y-me.y)*1.55; // aspect-correct
+    const dist=Math.hypot(dx,dy);
+    let ang=Math.atan2(dy,dx)*180/Math.PI;           // 0 = east
+    let facing=me.rot-90;                              // rep rot 0 = north (up)
+    let rel=((ang-facing+540)%360)-180;
+    return {...o,dist,rel};
+  }).sort((a,b)=>b.dist-a.dist);
+  if(!items.length){strip.innerHTML='<small>— alone on the board —</small>';return}
+  items.slice(0,7).forEach(o=>{
+    const inCone=Math.abs(o.rel)<=60;
+    const sz=Math.max(20,64-o.dist*0.55)*(o.size/100);
+    const f=el(`<div class="pfig ${inCone?'':'off'}"><span style="width:${sz}px;height:${sz}px;display:block">${shapeSVG(o.kind,o.c)}</span><span>${o.label.split(' ')[0]}</span><button class="go" data-go="${o.id}">${inCone?'in view':'edge'}</button></div>`);
+    strip.appendChild(f);
+  });
+  strip.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{sel=+b.dataset.go;render()});
+}
+
+/* snapshots */
+function renderSnaps(){
+  const mk=(s,i)=>{
+    const box=el(`<button class="snap" title="Restore this snapshot"><span class="dots">${s.state.map(r=>`<i style="left:${r.x}%;top:${r.y}%;background:${r.c}"></i>`).join('')}</span><small>${s.name}</small></button>`);
+    box.onclick=()=>{pushHist();reps=JSON.parse(JSON.stringify(s.state));moves++;render();toast(`Restored “${s.name}”`)};
+    return box;
+  };
+  const c1=$('#snaps'),c2=$('#sumSnaps'); c1.innerHTML=''; c2.innerHTML='';
+  (snaps.length?snaps:[{name:'Beginning',state:reps}]).forEach((s,i)=>{c1.appendChild(mk(s,i));c2.appendChild(mk(s,i))});
+}
+function takeSnap(){
+  const names=['Beginning','Set up','Mother turns','Turning point','Resolution','Integration'];
+  const name=names[Math.min(snaps.length,names.length-1)]+(snaps.length>=names.length?` ${snaps.length}`:'');
+  snaps.push({name,state:JSON.parse(JSON.stringify(reps))});
+  renderSnaps(); toast(`Snapshot saved · “${name}”`);
+}
+
+/* drag + rotate */
+let drag=null;
+let panMode=false, panX=0, panY=0;
+board.addEventListener('pointerdown',e=>{
+  if(e.button!==0) return; /* left button only — right-click is for the context menu */
+  const repEl=e.target.closest('.rep');
+  if(!repEl){
+    if(panMode){ drag={mode:'pan',sx:e.clientX,sy:e.clientY,px:panX,py:panY}; board.setPointerCapture(e.pointerId); e.preventDefault(); }
+    return;
+  }
+  const id=+repEl.dataset.id; sel=id; pushHist();
+  const r=reps.find(x=>x.id===id);
+  if(e.target.closest('[data-rsz]')){ drag={mode:'resize',id,sx:e.clientX,sy:e.clientY,start:r.size}; }
+  else if(e.target.closest('[data-rot]')){ drag={mode:'rot',id}; }
+  else{
+    const b=board.getBoundingClientRect();
+    drag={mode:'move',id,dx:(e.clientX-b.left)/b.width*100-r.x, dy:(e.clientY-b.top)/b.height*100-r.y,sx:e.clientX,sy:e.clientY};
+  }
+  board.setPointerCapture(e.pointerId); render(); e.preventDefault();
+});
+board.addEventListener('pointermove',e=>{
+  if(!drag) return;
+  if(drag.mode==='pan'){
+    panX=drag.px+(e.clientX-drag.sx); panY=drag.py+(e.clientY-drag.sy); applyBoardTransform(); return;
+  }
+  const r=reps.find(x=>x.id===drag.id); const b=board.getBoundingClientRect();
+  if(drag.mode==='move'){
+    r.x=Math.min(96,Math.max(4,(e.clientX-b.left)/b.width*100-drag.dx));
+    r.y=Math.min(94,Math.max(8,(e.clientY-b.top)/b.height*100-drag.dy));
+  }else if(drag.mode==='resize'){
+    r.size=Math.max(55,Math.min(180,Math.round(drag.start+((e.clientX-drag.sx)+(e.clientY-drag.sy))*0.45)));
+  }else{
+    const cx=b.left+b.width*r.x/100, cy=b.top+b.height*r.y/100;
+    r.rot=Math.round(Math.atan2(e.clientY-cy,e.clientX-cx)*180/Math.PI+90);
+  }
+  renderMoveOnly(r);
+});
+function renderMoveOnly(r){
+  const n=board.querySelector(`.rep[data-id="${r.id}"]`); if(!n)return;
+  n.style.left=r.x+'%'; n.style.top=r.y+'%';
+  applyFig(n.querySelector('.fig'),r);
+  $('#rotRange').value=((r.rot+180)%360+360)%360-180; $('#rotVal').textContent=Math.round(r.rot)+'°';
+  $('#sizeRange').value=r.size; $('#sizeVal').textContent=r.size+'%';
+  placePal(r);
+  renderPersp();
+}
+/* manual double-click: pointerdown preventDefault() suppresses the native dblclick event */
+let lastTap={id:0,t:0};
+board.addEventListener('pointerup',e=>{
+  if(!drag) return;
+  const small=drag.mode==='move'&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<6;
+  const id=drag.id, now=Date.now();
+  const isDbl=small&&lastTap.id===id&&(now-lastTap.t)<400;
+  lastTap=small?{id,t:now}:{id:0,t:0};
+  moves++;$('#saveState').textContent='just now';drag=null;render();
+  if(isDbl) openLabelEditor(id);
+});
+
+/* inline label editing: double-click a rep's name to edit it right there on the board */
+function openLabelEditor(id){
+  const r=reps.find(x=>x.id===id); if(!r) return;
+  const repEl=board.querySelector(`.rep[data-id="${id}"]`); if(!repEl) return;
+  sel=r.id;
+  const lbl=repEl.querySelector('.lbl');
+  const input=el(`<input class="lbl-edit" value="${r.label.replace(/"/g,'&quot;')}" aria-label="Edit label">`);
+  lbl.style.display='none'; repEl.appendChild(input);
+  const fit=()=>{input.style.width=Math.max(76,(input.value.length*7+28))+'px'};
+  fit(); input.focus(); input.select();
+  let done=false;
+  const finish=(save)=>{
+    if(done) return; done=true;
+    if(save){ const v=input.value.trim(); if(v && v!==r.label){pushHist(); r.label=v;} }
+    render();
+  };
+  input.addEventListener('pointerdown',ev=>ev.stopPropagation());
+  input.addEventListener('click',ev=>ev.stopPropagation());
+  input.addEventListener('dblclick',ev=>ev.stopPropagation());
+  input.addEventListener('input',fit);
+  input.addEventListener('blur',()=>finish(true));
+  input.addEventListener('keydown',ev=>{
+    if(ev.key==='Enter'){ev.preventDefault(); input.blur();}
+    else if(ev.key==='Escape'){ev.preventDefault(); done=true; render();}
+  });
+}
+/* native dblclick fallback (manual detection above is primary) */
+board.addEventListener('dblclick',e=>{
+  const repEl=e.target.closest('.rep'); if(!repEl) return;
+  e.preventDefault(); openLabelEditor(+repEl.dataset.id);
+});
+
+/* controls */
+$('#repLabel').addEventListener('input',e=>{const r=reps.find(x=>x.id===sel);if(r){r.label=e.target.value;renderMoveOnly(r);const l=board.querySelector(`.rep[data-id="${r.id}"] .lbl`);if(l)l.textContent=r.label;renderPersp()}});
+$('#repNotes').addEventListener('change',e=>{const r=reps.find(x=>x.id===sel);if(r)r.notes=e.target.value});
+$('#rotRange').addEventListener('input',e=>{const r=reps.find(x=>x.id===sel);if(r){r.rot=+e.target.value;renderMoveOnly(r)}});
+$('#sizeRange').addEventListener('input',e=>{const r=reps.find(x=>x.id===sel);if(r){r.size=+e.target.value;$('#sizeVal').textContent=r.size+'%';renderMoveOnly(r)}});
+$('#faceNow').onclick=()=>{const r=reps.find(x=>x.id===sel);if(r){pushHist();r.rot=90;moves++;render();toast(`${r.label} turned right`)}};
+$('#turnAway').onclick=()=>{const r=reps.find(x=>x.id===sel);if(r){pushHist();r.rot=-90;moves++;render()}};
+$('#delRep').onclick=()=>{pushHist();reps=reps.filter(x=>x.id!==sel);sel=reps[0]?.id;moves++;render();toast('Representative removed')};
+function duplicateSel(){const r=reps.find(x=>x.id===sel);if(!r)return;pushHist();const n={...r,id:++seq,x:Math.min(94,r.x+7),y:Math.min(92,r.y+6),label:r.label+' II'};reps.push(n);sel=n.id;moves++;render();toast(`Duplicated as ${n.label}`)}
+$('#dupRep').onclick=duplicateSel;
+/* floating colour palette: sits above the selected rep on the board, follows it when dragged */
+function placePal(r){
+  const fp=$('#floatPal'); if(!fp) return;
+  if(!r){fp.style.display='none';return}
+  fp.style.display='flex';
+  const W=board.clientWidth||600, half=192;
+  fp.style.left=Math.max(half,Math.min(W-half,r.x/100*W))+'px'; fp.style.top=r.y+'%';
+  fp.style.transform = r.y<24 ? 'translate(-50%,78px)' : 'translate(-50%,calc(-100% - 72px))';
+}
+COLORS.forEach(c=>{const b=el(`<button class="sw" data-c="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`);
+  b.onclick=()=>{const r=reps.find(x=>x.id===sel);if(r){r.c=c;render()}};$('#floatPal').appendChild(b)});
+$('#floatPal').appendChild(el('<span style="width:1px;height:20px;background:var(--line)" aria-hidden="true"></span>'));
+const mixWrap=el(`<span class="mixwrap"><input type="color" id="customCol" value="#7fd08a" title="Custom colour mixer — choose any colour" aria-label="Custom colour mixer"><span class="plus">+</span></span>`);
+mixWrap.querySelector('input').addEventListener('input',e=>{const r=reps.find(x=>x.id===sel);if(r){r.c=e.target.value;render()}});
+$('#floatPal').appendChild(mixWrap);
+/* idle fade: after ~6s without mouse/keyboard activity, hide selection ring + palette (clean client view) */
+let idleTimer=null;
+function pokeIdle(){
+  board.classList.remove('idle');
+  clearTimeout(idleTimer);
+  idleTimer=setTimeout(()=>board.classList.add('idle'),6000);
+}
+['pointermove','pointerdown','keydown','wheel','touchstart'].forEach(ev=>document.addEventListener(ev,pokeIdle,{passive:true}));
+pokeIdle();
+/* floating Rep Box: click-to-add or drag-out onto board, ×1/×2/×3 duplicates, draggable + minimisable */
+let dupCount=1;
+function addReps(kind,color,x,y,count){
+  pushHist(); let last=null;
+  const names={person:'Circle',child:'Square',neutral:'Triangle',object:'Diamond'};
+  for(let i=0;i<count;i++){
+    const n={id:++seq,label:names[kind]+' '+(reps.length+1),kind,c:color,x:Math.min(94,x+i*4),y:Math.min(92,y+i*3),rot:0,size:kind==='child'?70:100,notes:''};
+    reps.push(n); last=n;
+  }
+  sel=last.id; moves++; render(); toast(`${count>1?count+' reps':last.label} added — drag to place`);
+}
+$$('[data-add]').forEach(b=>{
+  b.onclick=()=>addReps(b.dataset.add,b.dataset.c,35+Math.random()*25,35+Math.random()*25,dupCount);
+  b.addEventListener('dragstart',e=>{e.dataTransfer.setData('text/plain',JSON.stringify({kind:b.dataset.add,c:b.dataset.c})); e.dataTransfer.effectAllowed='copy';});
+});
+board.addEventListener('dragover',e=>{e.preventDefault(); e.dataTransfer.dropEffect='copy';});
+board.addEventListener('drop',e=>{
+  e.preventDefault();
+  try{
+    const d=JSON.parse(e.dataTransfer.getData('text/plain'));
+    const b=board.getBoundingClientRect();
+    addReps(d.kind,d.c,Math.max(4,Math.min(94,(e.clientX-b.left)/b.width*100)),Math.max(6,Math.min(92,(e.clientY-b.top)/b.height*100)),dupCount);
+  }catch(_){}
+});
+$$('.repbox-dups button').forEach(b=>b.onclick=()=>{dupCount=+b.dataset.dup; $$('.repbox-dups button').forEach(x=>x.classList.toggle('on',x===b));});
+$('#repBoxMin').onclick=e=>{
+  const body=$('#repBoxBody'), hidden=body.hidden=!body.hidden;
+  e.currentTarget.textContent=hidden?'+':'–'; e.currentTarget.setAttribute('aria-expanded',String(!hidden));
+};
+(() => { /* drag Rep Box by its header within the stage */
+  const box=$('#repBox'), head=$('#repBoxHead'); let bd=null;
+  head.addEventListener('pointerdown',e=>{
+    if(e.target.closest('button')) return;
+    const st=box.parentElement.getBoundingClientRect(), r=box.getBoundingClientRect();
+    bd={dx:e.clientX-r.left,dy:e.clientY-r.top,sw:st.width,sh:st.height};
+    head.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  head.addEventListener('pointermove',e=>{
+    if(!bd) return;
+    const st=box.parentElement.getBoundingClientRect();
+    box.style.left=Math.max(4,Math.min(st.width-60,e.clientX-st.left-bd.dx))+'px';
+    box.style.top=Math.max(4,Math.min(st.height-44,e.clientY-st.top-bd.dy))+'px';
+  });
+  head.addEventListener('pointerup',()=>bd=null);
+})();
+$$('.skin').forEach(b=>b.onclick=()=>{$$('.skin').forEach(x=>x.classList.remove('on'));b.classList.add('on');board.className='board '+b.dataset.skin+(blind?' blind':'')+(panMode?' panning':'')});
+$('#btnBlind').onclick=e=>{blind=!blind;board.classList.toggle('blind',blind);e.currentTarget.classList.toggle('on',blind);e.currentTarget.setAttribute('aria-pressed',blind);toast(blind?'Blind mode on — labels hidden, even in exports':'Blind mode off')};
+/* zoom + pan (navbar), shared board transform */
+let zoomVal=100;
+function applyBoardTransform(){board.style.transform=`translate(${panX}px,${panY}px) scale(${zoomVal/100})`; const zl=$('#zoomLabel'); if(zl)zl.textContent=zoomVal+'%';}
+function setZoom(v){zoomVal=Math.max(40,Math.min(220,Math.round(v))); applyBoardTransform();}
+$('#zIn').onclick=()=>setZoom(zoomVal+10);
+$('#zOut').onclick=()=>setZoom(zoomVal-10);
+$('#zFit').onclick=()=>{panX=0;panY=0;setZoom(100);};
+$('#btnPan').onclick=e=>{
+  panMode=!panMode; e.currentTarget.classList.toggle('on',panMode); e.currentTarget.setAttribute('aria-pressed',panMode);
+  board.classList.toggle('panning',panMode); toast(panMode?'Pan on — drag empty board to move it':'Pan off');
+};
+$('#undo').onclick=()=>{if(!hist.length)return toast('Nothing to undo');future.push(JSON.stringify(reps));reps=JSON.parse(hist.pop());sel=reps[0]?.id;render()};
+$('#redo').onclick=()=>{if(!future.length)return toast('Nothing to redo');hist.push(JSON.stringify(reps));reps=JSON.parse(future.pop());sel=reps[0]?.id;render()};
+$('#btnSnap').onclick=takeSnap; $('#btnSnapTop').onclick=takeSnap;
+$$('#phases .phase').forEach(p=>p.onclick=()=>{$$('#phases .phase').forEach(x=>x.classList.remove('on'));p.classList.add('on')});
+
+/* keyboard for selected rep */
+document.addEventListener('keydown',e=>{
+  if(!$('#screen-board').classList.contains('on'))return;
+  if(/INPUT|TEXTAREA/.test(document.activeElement.tagName))return;
+  if(e.ctrlKey||e.metaKey){
+    const k=e.key.toLowerCase();
+    if(k==='d'){e.preventDefault();duplicateSel();return}
+    if(k==='z'){e.preventDefault();$('#undo').click();return}
+    if(k==='b'){e.preventDefault();sendBack(sel);return}
+    if(k==='s'){e.preventDefault();takeSnap();return}
+    if(k==='e'){e.preventDefault();toggleTools();return}
+    if(k==='g'){e.preventDefault();toast('Group: lasso-select reps first (full app)');return}
+  }
+  const r=reps.find(x=>x.id===sel); if(!r)return;
+  if(e.key==='ArrowLeft'){r.rot-=5} else if(e.key==='ArrowRight'){r.rot+=5}
+  else if(e.key==='ArrowUp'){r.y-=1.2} else if(e.key==='ArrowDown'){r.y+=1.2}
+  else if(e.key==='Delete'||e.key==='Backspace'){$('#delRep').click();return}
+  else return;
+  e.preventDefault(); renderMoveOnly(r); render();
+});
+
+/* timer */
+let secs=0,ticking=null;
+$('#btnSession').onclick=e=>{
+  if(ticking){clearInterval(ticking);ticking=null;e.target.textContent='▶ Resume session';$('#timer').classList.remove('live')}
+  else{ticking=setInterval(()=>{secs++;$('#timer').textContent=String(Math.floor(secs/60)).padStart(2,'0')+':'+String(secs%60).padStart(2,'0')},1000);
+    e.target.textContent='⏸ Pause timer';$('#timer').classList.add('live');toast('Session live — plan time now counting (Free: 40 min)')}
+};
+
+/* grounding */
+$('#btnGround').onclick=()=>{$('#ground').classList.add('on'); if(ticking){clearInterval(ticking);ticking=null;$('#btnSession').textContent='▶ Resume session';$('#timer').classList.remove('live')}};
+$('#closeGround').onclick=()=>$('#ground').classList.remove('on');
+function cycleBreak(){toast('2-min break started (mockup)');$('#ground').classList.remove('on')}
+const breathWords=['breathe in','hold','breathe out','hold'];let bi=0;
+setInterval(()=>{bi=(bi+1)%4;const t=$('#breathTxt');if(t)t.textContent=breathWords[bi]},2000);
+
+/* screens + toast */
+function go(name){
+  $$('.screen').forEach(s=>s.classList.remove('on'));
+  $('#screen-'+name).classList.add('on');
+  $$('.mockbar button').forEach(b=>b.classList.toggle('on',b.dataset.screen===name));
+  window.scrollTo({top:0,behavior:'smooth'});
+  if(name==='summary') renderSummaryDots();
+}
+$$('.mockbar button').forEach(b=>b.onclick=()=>go(b.dataset.screen));
+function renderSummaryDots(){
+  const mb=$('#sumBoard'); mb.querySelectorAll('.srep').forEach(n=>n.remove());
+  reps.forEach(r=>{const d=el(`<div class="srep" style="position:absolute;left:${r.x}%;top:${r.y}%;transform:translate(-50%,-50%) rotate(${r.rot}deg);width:42px;height:42px" title="${r.label}">${shapeSVG(r.kind,r.c)}</div>`);mb.appendChild(d)});
+  renderSnaps();
+}
+let toastT;
+function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2400)}
+
+/* mini-board decorative reps on landing */
+(function(){
+  const mb=document.querySelector('#screen-landing .miniboard'); if(!mb)return;
+  [[30,42,'#7FD08A',40,'person'],[68,48,'#2456C8',-70,'child'],[82,30,'#D93A2B',0,'object']].forEach(([x,y,c,rot,kind])=>{
+    const d=el(`<div style="position:absolute;left:${x}%;top:${y}%;transform:translate(-50%,-50%) rotate(${rot}deg);width:48px;height:48px">${shapeSVG(kind,c)}</div>`);
+    mb.appendChild(d);
+  });
+})();
+
+/* --- v2 familiarity pack: front/back, Tools panel, phases collapse, right-click menu --- */
+function bringFront(id){const r=reps.find(x=>x.id===id); if(!r)return; pushHist(); reps=reps.filter(x=>x.id!==r.id); reps.push(r); render();}
+function sendBack(id){const r=reps.find(x=>x.id===id); if(!r)return; pushHist(); reps=reps.filter(x=>x.id!==r.id); reps.unshift(r); render();}
+$('#btnFront').onclick=()=>bringFront(sel);
+$('#btnBack').onclick=()=>sendBack(sel);
+$('#btnHome').onclick=()=>toast('Home = dashboard (full app) — staying on the board in this mockup');
+$('#btnAccount').onclick=()=>toast('Account details and Settings (full app)');
+function toggleTools(force){
+  const p=$('#toolsPanel'), b=$('#btnTools'); if(!p)return;
+  const show=force!==undefined?force:p.hidden;
+  p.hidden=!show; b.setAttribute('aria-expanded',String(show));
+}
+$('#btnTools').onclick=e=>{e.stopPropagation(); toggleTools();};
+document.addEventListener('click',e=>{if(!e.target.closest('.tools-wrap'))toggleTools(false);});
+$$('#toolsPanel [data-tool]').forEach(b=>b.onclick=()=>{
+  const t=b.dataset.tool; toggleTools(false);
+  if(t==='background'){
+    const skins=['linen','forest','slate'];
+    const cur=$$('.skin').findIndex(x=>x.classList.contains('on'));
+    document.querySelector(`.skin[data-skin="${skins[(cur+1)%skins.length]}"]`).click();
+    toast('Board background changed');
+  }
+  else if(t==='delete'){$('#delRep').click();}
+  else if(t==='group')toast('Group: lasso-select reps, then Group (full app)');
+  else if(t==='ungroup')toast('Ungroup: select a group, then Ungroup (full app)');
+  else toast(`${b.textContent.trim().split('\n')[0]} tool — in the full app`);
+});
+$('#btnPhases').onclick=e=>{
+  const ph=$('#phases'), open=ph.style.display!=='none';
+  ph.style.display=open?'none':'flex';
+  e.currentTarget.textContent=open?'Phases ▸':'Phases ▾';
+  e.currentTarget.setAttribute('aria-expanded',String(!open));
+};
+const ctx=$('#ctxMenu');
+function hideCtx(){if(ctx)ctx.hidden=true;}
+board.addEventListener('contextmenu',e=>{
+  const repEl=e.target.closest('.rep'); if(!repEl)return;
+  e.preventDefault(); sel=+repEl.dataset.id; render();
+  const b=board.getBoundingClientRect();
+  ctx.style.left=Math.max(4,Math.min(e.clientX-b.left,b.width-215))+'px';
+  ctx.style.top=Math.max(4,Math.min(e.clientY-b.top,b.height-255))+'px';
+  ctx.hidden=false;
+});
+ctx.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{
+  hideCtx(); const act=b.dataset.act, r=reps.find(x=>x.id===sel); if(!r)return;
+  if(act==='dup')duplicateSel();
+  else if(act==='front')bringFront(sel);
+  else if(act==='back')sendBack(sel);
+  else if(act==='delete')$('#delRep').click();
+  else if(act==='viewas'){renderPersp(); document.querySelector('.persp').scrollIntoView({behavior:'smooth',block:'center'}); toast(`Viewing as ${r.label} — see Perspective preview`);}
+  else if(act==='group')toast('Group: lasso-select reps, then Group (full app)');
+  else if(act==='ungroup')toast('Ungroup: select a group, then Ungroup (full app)');
+});
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('#ctxMenu'))hideCtx();});
+
+render(); takeSnap(); /* seed one snapshot so strip isn't empty */
+</script>
+</body>
+</html>

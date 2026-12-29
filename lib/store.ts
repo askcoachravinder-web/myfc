@@ -1,0 +1,102 @@
+export type RepKind = "person" | "child" | "neutral" | "object";
+
+export interface Rep {
+  id: number;
+  label: string;
+  kind: RepKind;
+  c: string;
+  x: number;
+  y: number;
+  rot: number;
+  size: number;
+  notes: string;
+}
+
+export interface Snapshot {
+  name: string;
+  state: Rep[];
+}
+
+export interface RoomData {
+  reps: Rep[];
+  snaps: Snapshot[];
+  moves: number;
+  sessNotes: string;
+  skin: string;
+}
+
+export interface RoomIndex {
+  id: string;
+  title: string;
+  client: string;
+  intention: string;
+  updatedAt: string;
+}
+
+export const COLORS = [
+  "#74B9E8", "#2456C8", "#7FD08A", "#1F7A3A",
+  "#EC6FAE", "#D93A2B", "#F0B400", "#1F1F1F",
+  "#F07D1A", "#7D8C6F", "#B5502A", "#5B6B8A",
+  "#C9A227", "#8A7B5F",
+];
+
+export function defaultReps(): Rep[] {
+  return [
+    { id: 1, label: "Mother", kind: "person", c: "#7FD08A", x: 38, y: 42, rot: 55, size: 100, notes: "Shoulders tense when Daughter looks away." },
+    { id: 2, label: "Daughter (client)", kind: "person", c: "#D93A2B", x: 62, y: 52, rot: -95, size: 95, notes: "Feels outside the circle." },
+    { id: 3, label: "Father", kind: "person", c: "#2456C8", x: 30, y: 66, rot: 20, size: 105, notes: "" },
+    { id: 4, label: "Grandmother", kind: "person", c: "#1F1F1F", x: 18, y: 30, rot: 130, size: 80, notes: "Longing reported." },
+    { id: 5, label: "The symptom", kind: "object", c: "#F0B400", x: 74, y: 34, rot: 0, size: 70, notes: "" },
+  ];
+}
+
+const ROOMS_KEY = "myfc:rooms";
+const roomKey = (id: string) => `myfc:room:${id}`;
+
+export function listRooms(): RoomIndex[] {
+  try {
+    return JSON.parse(localStorage.getItem(ROOMS_KEY) || "[]");
+  } catch {
+    return [];
+  }
+}
+
+export function saveRoomIndex(rooms: RoomIndex[]) {
+  localStorage.setItem(ROOMS_KEY, JSON.stringify(rooms));
+}
+
+export function loadRoom(id: string): RoomData | null {
+  try {
+    const raw = localStorage.getItem(roomKey(id));
+    return raw ? (JSON.parse(raw) as RoomData) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveRoom(id: string, data: RoomData) {
+  localStorage.setItem(roomKey(id), JSON.stringify(data));
+  const rooms = listRooms().map((r) =>
+    r.id === id ? { ...r, updatedAt: new Date().toISOString() } : r
+  );
+  saveRoomIndex(rooms);
+}
+
+export function createRoom(title: string, client: string, intention: string): RoomIndex {
+  const room: RoomIndex = {
+    id: crypto.randomUUID(),
+    title: title || "Family",
+    client,
+    intention,
+    updatedAt: new Date().toISOString(),
+  };
+  saveRoomIndex([room, ...listRooms()]);
+  saveRoom(room.id, {
+    reps: defaultReps(),
+    snaps: [],
+    moves: 0,
+    sessNotes: "",
+    skin: "linen",
+  });
+  return room;
+}

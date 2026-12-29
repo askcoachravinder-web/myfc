@@ -1,0 +1,43 @@
+# MyFC — Systemic Constellations web app
+
+A facilitator-led online constellation board (screen-share model like Let's Constellate,
+with differentiators): Pac-Man geometric tokens whose mouth shows facing, floating colour
+palette above the selected rep, per-rep perspective preview, guided phase rail, snapshot
+story + client summary.
+
+**Stack:** Next.js (App Router, TypeScript) on **Cloudflare Workers via OpenNext + Wrangler**.
+Domain: **myfc.tech** (to register). Pricing: free trial + $5 Wallet (pay-per-minute) + Pro $7/mo.
+Hosting/data plan: Workers edge + Neon Postgres Singapore (database phase).
+
+## Run / deploy
+
+```bash
+npm install
+npm run dev          # local Next dev server
+npm run preview      # OpenNext build + local Workers preview
+npm run deploy       # OpenNext build + deploy to Cloudflare (wrangler)
+```
+
+## App structure
+
+- `app/page.tsx` — landing + pricing
+- `app/room/` — the constellation board (`components/BoardRoom.tsx`): floating Rep Box
+  (drag-out reps, ×1/×2/×3), top rotate arrow + blue resize spot, square colour palette +
+  mixer above the selected rep, double-click inline labels, right-click menu, snapshots,
+  timer, blind mode, perspective preview, grounding overlay, idle fade (ring/palette/handles
+  disappear after 6s idle). Navbar order mirrors Let's Constellate for switchers.
+- `app/dashboard/` — rooms list (localStorage in MVP)
+- `app/summary/` — client-facing session summary
+- `app/login/` — placeholder sign-in (localStorage MVP; replace with Better Auth + Neon)
+
+**MVP note:** persistence is browser localStorage per room — no database yet. The planned
+production data layer (Neon Singapore via Hyperdrive, Better Auth, Razorpay) is documented
+in `docs/02-tech-stack.md` and is the next build phase.
+
+## Docs & mockup
+
+- `docs/01-requirements.md` — PRD, MoSCoW features, ethics/safety, pricing decisions
+- `docs/02-tech-stack.md` — stack, architecture, data model, roadmap, cost sketch
+- `docs/03-design-and-mockups.md` — design tokens & screens
+- `docs/04-letsconstellate-migration-ux.md` — switcher-UX mapping vs Let's Constellate
+- `mockups/index.html` — original interactive prototype (design reference); screenshots in `mockups/screenshots/`
