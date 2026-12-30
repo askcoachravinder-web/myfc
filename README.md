@@ -22,11 +22,11 @@ npm run deploy:built # deploy the build already in .open-next (use these, not `o
 ## App structure
 
 - `app/page.tsx` — landing + pricing
-- `app/room/` — the constellation board (`components/BoardRoom.tsx`): floating Rep Box
-  (drag-out reps, ×1/×2/×3), top rotate arrow + blue resize spot, square colour palette +
-  mixer above the selected rep, double-click inline labels, right-click menu, snapshots,
-  timer, blind mode, perspective preview, grounding overlay, idle fade (ring/palette/handles
-  disappear after 6s idle). Navbar order mirrors Let's Constellate for switchers.
+- `app/room/` — the constellation board (`components/BoardRoom.tsx`, styles in `components/board.css`,
+  icons in `components/Icon.tsx`): one top bar, a rail of pieces (tap or drag out; ×1/×2/×3 in Tools),
+  a small toolbar beside the selected piece, a side panel for the piece and private notes, named
+  snapshots, timer, perspective strip, grounding break, idle fade, and Client view, which removes
+  everything except the board for screen sharing. Phones get a bottom bar and sheets
 - `app/dashboard/` — rooms list (localStorage in MVP)
 - `app/summary/` — client-facing session summary
 - `app/login/` — placeholder sign-in (localStorage MVP; replace with Better Auth + Neon)

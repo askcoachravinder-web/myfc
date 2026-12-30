@@ -261,19 +261,23 @@ export async function startRoomInCloud(id: string): Promise<StartRoomResult> {
 }
 
 /** End the timed session server-side. keepalive so it survives navigating to summary. */
-export async function endRoomInCloud(id: string, liveSeconds: number): Promise<void> {
-  if (!isCloudRoomId(id)) return;
-  try {
-    await fetch(`/api/rooms/${id}/end`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ liveSeconds }),
-      keepalive: true,
-    });
-  } catch {
-    // Best effort: summary still opens; a retry of End is idempotent server-side.
-  }
+export async function endRoomInCloud(id: string, liveSeconds: number): Promise<boolean> {
+  if (!isCloudRoomId(id)) return false;
+  // Best effort: summary still opens; a retry of End is idempotent server-side.
+  const req = fetch(`/api/rooms/${id}/end`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ liveSeconds }),
+    keepalive: true,
+  }).then((r) => r.ok, () => false);
+  endInFlight.set(id, req);
+  const ok = await req;
+  if (endInFlight.get(id) === req) endInFlight.delete(id);
+  return ok;
 }
+
+/** An End request still on its way: the summary waits for it before asking about the link. */
+const endInFlight = new Map<string, Promise<boolean>>();
 
 /** Save closing words here and in the cloud. */
 export function saveClosingLocal(id: string, closing: string): boolean {
@@ -311,10 +315,12 @@ export interface SummaryLinkState {
   url: string | null;
 }
 
-export async function getSummaryLink(id: string): Promise<SummaryLinkState | null> {
+export async function getSummaryLink(id: string): Promise<SummaryLinkState | "signed_out" | null> {
   if (!isCloudRoomId(id)) return null;
   try {
+    await endInFlight.get(id);
     const res = await fetch(`/api/rooms/${id}/summary-link`);
+    if (res.status === 401) return "signed_out";
     if (!res.ok) return null;
     const body = await res.json();
     return {

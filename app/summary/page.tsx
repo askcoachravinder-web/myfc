@@ -6,8 +6,11 @@ import { useSearchParams } from "next/navigation";
 import { RepGlyph, glyphSize, isGlyphKind } from "@/components/RepGlyph";
 import { TokenSvg } from "@/components/TokenSvg";
 import {
+  createRoomInCloud,
   createSummaryLink,
   defaultReps,
+  deleteRoomLocal,
+  endRoomInCloud,
   fetchPublicSummary,
   flushCloudSync,
   getSummaryLink,
@@ -18,8 +21,11 @@ import {
   revokeSummaryLink,
   saveClosingInCloud,
   saveClosingLocal,
+  saveRoom,
+  saveRoomIndex,
   type RoomData,
 } from "@/lib/store";
+import { useSession } from "@/lib/auth-client";
 import { movementStory, snapName } from "@/lib/story";
 
 function SummaryInner() {
@@ -38,7 +44,10 @@ function SummaryInner() {
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [shareMsg, setShareMsg] = useState<string | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
+  /** Session status on the server; null until known. */
   const [shareStatus, setShareStatus] = useState<string | null>(null);
+  const { data: session } = useSession();
+  const signedIn = Boolean(session?.user);
 
   useEffect(() => {
     // Public client view: /summary?t=<token> — no account, read-only.
@@ -91,10 +100,19 @@ function SummaryInner() {
   // Owner share-link state for cloud rooms.
   useEffect(() => {
     if (token || !roomId || !isCloudRoomId(roomId)) return;
+    let cancelled = false;
     getSummaryLink(roomId).then((link) => {
-      if (link) setShareStatus(link.status);
-      if (link?.active) setShareUrl(link.url);
+      if (cancelled) return;
+      if (link === "signed_out" || !link) {
+        setShareStatus(link ?? "unknown");
+        return;
+      }
+      setShareStatus(link.status);
+      if (link.active) setShareUrl(link.url);
     });
+    return () => {
+      cancelled = true;
+    };
   }, [token, roomId]);
 
   const flushClosing = async () => {
@@ -117,24 +135,60 @@ function SummaryInner() {
     closingTimer.current = setTimeout(() => void flushClosing(), 800);
   };
 
+  /** One press: save to the account if needed, end if needed, then create the link. */
   const onCreateShareLink = async () => {
     if (!roomId) return;
     setShareBusy(true);
     setShareMsg(null);
-    const { url, error } = await createSummaryLink(roomId);
-    setShareBusy(false);
+    const fail = (msg: string) => {
+      setShareMsg(msg);
+      setShareBusy(false);
+    };
+    await flushClosing();
+    let id = roomId;
+    let status = shareStatus;
+    if (!isCloudRoomId(id)) {
+      const room = listRooms().find((r) => r.id === id);
+      const board = loadRoom(id);
+      const cloudId = board ? await createRoomInCloud(room?.title ?? title, room?.client ?? "", room?.intention ?? intention, board) : null;
+      if (!cloudId || !board) return fail("Couldn’t save this session to your account. Check your connection and try again.");
+      saveRoomIndex([
+        { id: cloudId, title: room?.title ?? title, client: room?.client ?? "", intention: room?.intention ?? intention, updatedAt: new Date().toISOString() },
+        ...listRooms(),
+      ]);
+      // Remove the browser-only original only once the copy is stored here as well.
+      if (saveRoom(cloudId, board)) deleteRoomLocal(id);
+      id = cloudId;
+      status = "prep";
+      setRoomId(cloudId);
+      if (closing.trim()) setClosingState("saved"); // the words went up with the room
+      setShareStatus(status);
+      window.history.replaceState(null, "", `/summary?id=${cloudId}`);
+    }
+    if (status === "unknown") {
+      // Never end a session the button didn't say it would end.
+      const link = await getSummaryLink(id);
+      if (!link) return fail("Couldn’t reach the server. Check your connection and try again.");
+      status = link === "signed_out" ? link : link.status;
+      setShareStatus(status);
+      if (status !== "ended") return setShareBusy(false);
+    }
+    if (status !== "ended") {
+      // Same clock as reopening the board: time since the session was started.
+      const started = (await loadRoomFromCloud(id))?.startedAt;
+      const secs = started ? Math.max(0, Math.floor((Date.now() - new Date(started).getTime()) / 1000)) : 0;
+      if (!(await endRoomInCloud(id, secs))) return fail("Couldn’t end the session on the server, so there is no link yet. Check your connection and try again.");
+      setShareStatus("ended");
+    }
+    const { url, error } = await createSummaryLink(id);
     if (url) {
       setShareUrl(url);
       setShareStatus("ended");
-    } else if (error === "not_ended") {
-      setShareMsg(
-        "This session hasn’t ended yet. On the board, press End & summary → first, then come back here to create the link."
-      );
-    } else {
-      setShareMsg(
-        "Could not create a share link — you must be signed in as this room’s owner. Sign in, reopen this summary, and try again."
-      );
-    }
+      setShareBusy(false);
+    } else if (error === "unauthorized") {
+      setShareStatus("signed_out");
+      setShareBusy(false);
+    } else fail("Couldn’t create the link. Check your connection and try again.");
   };
 
   const onCopyShareLink = async () => {
@@ -297,26 +351,11 @@ function SummaryInner() {
               aria-label="Client share link"
             >
               <h3 className="serif" style={{ marginTop: 0 }}>Share with your client</h3>
-              {!(roomId && isCloudRoomId(roomId)) ? (
-                <p style={{ color: "var(--muted)", marginBottom: 0 }}>
-                  <small>
-                    Share links work on your signed-in cloud rooms: open a room from your{" "}
-                    <Link href="/dashboard">dashboard</Link>, press <b>End &amp; summary</b>{" "}
-                    on the board, and this card will offer a private client link to that
-                    summary (no account needed for your client to view it).
-                  </small>
-                </p>
-              ) : (
-                <>
-              <p style={{ color: "var(--muted)", marginTop: 0 }}>
-                <small>
-                  A private link to this summary — no account needed to view. Anyone with
-                  the link can open it, so send it only to your client. Revoking stops it
-                  working immediately.
-                </small>
-              </p>
               {shareUrl ? (
                 <>
+                  <p style={{ color: "var(--muted)", marginTop: 0 }}>
+                    <small>Anyone with this link can open the summary, so send it only to your client. They don’t need an account.</small>
+                  </p>
                   <input
                     readOnly
                     value={shareUrl}
@@ -326,29 +365,37 @@ function SummaryInner() {
                   />
                   <div className="row">
                     <button className="primary" onClick={onCopyShareLink}>Copy link</button>
-                    <button onClick={onRevokeShareLink} disabled={shareBusy}>
-                      Revoke link
-                    </button>
+                    <button onClick={onRevokeShareLink} disabled={shareBusy}>Revoke link</button>
                   </div>
                 </>
-              ) : shareStatus && shareStatus !== "ended" ? (
+              ) : !roomId ? (
+                <p style={{ color: "var(--muted)", margin: 0 }}>
+                  <small>This is a sample. Open one of <Link href="/dashboard">your rooms</Link> to share its summary.</small>
+                </p>
+              ) : shareStatus === "signed_out" || (!isCloudRoomId(roomId) && !signedIn) ? (
                 <>
                   <p style={{ color: "var(--muted)", marginTop: 0 }}>
                     <small>
-                      This session is still <b>{shareStatus}</b> — a client link can be
-                      created once it has ended. On the board, press{" "}
-                      <b>End &amp; summary →</b>, then return here.
+                      {isCloudRoomId(roomId)
+                        ? "You’re signed out. Sign in, then open this summary again from Your rooms to create the link."
+                        : "This session is saved only in this browser. Sign in here, then open its summary again from Your rooms to create a private link."}
                     </small>
                   </p>
-                  <Link href={`/room?id=${roomId}`}>
-                    <button>Open the board</button>
-                  </Link>
+                  <Link href="/login"><button className="primary">Sign in</button></Link>
                 </>
+              ) : isCloudRoomId(roomId) && shareStatus === null ? (
+                <p style={{ color: "var(--muted)", margin: 0 }}><small>Checking the link…</small></p>
               ) : (
-                <button className="primary" onClick={onCreateShareLink} disabled={shareBusy}>
-                  {shareBusy ? "Creating…" : "Create client share link"}
-                </button>
-              )}
+                <>
+                  <p style={{ color: "var(--muted)", marginTop: 0 }}>
+                    <small>Creates a private link to this summary. Your client doesn’t need an account, and you can switch it off any time.</small>
+                  </p>
+                  <button className="primary" onClick={onCreateShareLink} disabled={shareBusy}>
+                    {shareBusy ? "Creating…"
+                      : !isCloudRoomId(roomId) ? "Save to your account and create link"
+                      : shareStatus === "live" || shareStatus === "prep" ? "End session and create link"
+                      : "Create client share link"}
+                  </button>
                 </>
               )}
               {shareMsg && <p style={{ marginBottom: 0 }}><small>{shareMsg}</small></p>}

@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { RepGlyph, fileToDataUrl, glyphSize, isGlyphKind, strokeAt, strokeStyle, toPath } from "@/components/RepGlyph";
 import { TokenSvg } from "@/components/TokenSvg";
+import { Icon } from "@/components/Icon";
+import "./board.css";
 import {
   COLORS,
   endRoomInCloud,
@@ -23,16 +25,11 @@ import { defaultSnapName, snapName } from "@/lib/story";
 const PHASES = ["Arrive", "Clarify", "Set up", "Explore", "Resolve", "Integrate"];
 const SKINS = ["linen", "forest", "slate"];
 const TOKEN_DEFS: { kind: RepKind; c: string; label: string }[] = [
-  { kind: "person", c: "#7FD08A", label: "Circle" },
-  { kind: "child", c: "#2456C8", label: "Square" },
-  { kind: "neutral", c: "#1F1F1F", label: "Triangle" },
-  { kind: "object", c: "#D93A2B", label: "Diamond" },
+  { kind: "person", c: "#7FD08A", label: "Person" },
+  { kind: "child", c: "#2456C8", label: "Role" },
+  { kind: "neutral", c: "#1F1F1F", label: "Event" },
+  { kind: "object", c: "#D93A2B", label: "Object" },
 ];
-const LINE_DEF: { kind: RepKind; c: string; label: string } = {
-  kind: "line",
-  c: "#2B2620",
-  label: "Line",
-};
 const INK = "#2B2620";
 const DRAW_COLORS = [INK, "#FFFDF8", "#D93A2B", "#2456C8", "#1F7A3A", "#F0B400"];
 const EMOJIS: { g: string; n: string }[] = [
@@ -43,6 +40,16 @@ const EMOJIS: { g: string; n: string }[] = [
   { g: "👵", n: "Grandmother" }, { g: "👴", n: "Grandfather" }, { g: "🐶", n: "Dog" },
   { g: "🕊️", n: "Dove" }, { g: "🌳", n: "Tree" }, { g: "🏠", n: "Home" },
 ];
+type Menu = "tools" | "more" | "phase";
+type Panel = "piece" | "notes" | "add" | "snaps";
+/** Same condition as the small-screen layout in board.css. */
+const SMALL = "(max-width:700px),(max-height:500px)";
+const SHORTCUTS: [string, string][] = [
+  ["Ctrl+Z", "Undo"], ["Ctrl+D", "Duplicate"], ["Ctrl+G", "Group"], ["Ctrl+B", "Send to back"],
+  ["Ctrl+E", "Tools"], ["Ctrl+S", "Snapshot"], ["← →", "Turn the selected piece"], ["↑ ↓", "Move it up or down"],
+  ["Del", "Remove it"], ["Esc", "Close, or leave Client view"],
+];
+const canColour = (r: Rep) => r.kind !== "emoji" && r.kind !== "image";
 type Drag =
   | {
       mode: "move";
@@ -65,7 +72,6 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   const [blind, setBlind] = useState(false);
   const [skin, setSkin] = useState("linen");
   const [phase, setPhase] = useState(2);
-  const [phasesOpen, setPhasesOpen] = useState(true);
   const [secs, setSecs] = useState(0);
   const [running, setRunning] = useState(false);
   const [sessNotes, setSessNotes] = useState("");
@@ -74,12 +80,19 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   const [panY, setPanY] = useState(0);
   const [panMode, setPanMode] = useState(false);
   const [idle, setIdle] = useState(false);
-  const [toolsOpen, setToolsOpen] = useState(false);
+  const [menu, setMenuState] = useState<Menu | null>(null);
+  const [sub, setSub] = useState<"emoji" | "lines" | null>(null);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [pal, setPal] = useState(false);
+  const [client, setClient] = useState(false);
+  const clientRef = useRef(client);
+  clientRef.current = client;
+  const [dialog, setDialog] = useState<"end" | "keys" | null>(null);
+  const floatRef = useRef<HTMLDivElement>(null);
   const [tool, setTool] = useState<"pen" | "brush" | null>(null);
   const toolRef = useRef<"pen" | "brush" | null>(null);
   toolRef.current = tool;
   const [drawPts, setDrawPts] = useState<[number, number][]>([]);
-  const [showEmojis, setShowEmojis] = useState(false);
   const [drawColor, setDrawColor] = useState(INK);
   const [groupSel, setGroupSel] = useState<number[]>([]);
   const [picking, setPicking] = useState(false);
@@ -87,8 +100,6 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   const [ctx, setCtx] = useState<{ x: number; y: number } | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [dupCount, setDupCount] = useState(1);
-  const [boxMin, setBoxMin] = useState(false);
-  const [boxPos, setBoxPos] = useState({ x: 14, y: 14 });
   const [showGround, setShowGround] = useState(false);
   const [breathWord, setBreathWord] = useState("breathe in");
   const [toastMsg, setToastMsg] = useState("");
@@ -110,7 +121,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   const dragRef = useRef<Drag | null>(null);
   const lastTapRef = useRef({ id: 0, t: 0 });
   const boardRef = useRef<HTMLDivElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLElement>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const editDoneRef = useRef(false);
 
@@ -262,7 +273,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     futureRef.current.push(JSON.stringify(repsRef.current));
     const prev = JSON.parse(histRef.current.pop()!) as Rep[];
     applyReps(prev);
-    setSel(prev[0]?.id ?? selRef.current);
+    if (!prev.some((r) => r.id === selRef.current)) setSel(0);
   }, [applyReps, toast]);
 
   const redo = useCallback(() => {
@@ -303,48 +314,74 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     const next = repsRef.current.filter((x) => x.id !== selRef.current);
     applyReps(next);
     setSel(0);
+    setPanel((p) => (p === "piece" ? null : p));
     setMoves((m) => m + 1);
-    toast("Removed from the board");
+    toast("Removed. Undo brings it back.");
   }, [applyReps, pushHist, toast]);
 
   const takeSnap = useCallback(() => {
     const i = snapsRef.current.length;
     setSnaps([...snapsRef.current, { name: defaultSnapName(i), state: JSON.parse(JSON.stringify(repsRef.current)) as Rep[] }]);
-    setNamingSnap(i);
-    toast("Snapshot saved. Type a name, or press Enter to keep it.");
+    // Small screens have no strip to type in; names are under More, Snapshots.
+    const small = window.matchMedia(SMALL).matches;
+    if (!small && !clientRef.current) setNamingSnap(i);
+    toast(small || clientRef.current ? "Snapshot saved" : "Snapshot saved. Type a name for it.");
   }, [toast]);
 
-  const toolsOpenRef = useRef(false);
-  const toolsBtnRef = useRef<HTMLButtonElement>(null);
-  const [toolsPos, setToolsPos] = useState<{ x: number; y: number } | null>(null);
-  const setTools = useCallback((open: boolean) => {
-    if (open) {
-      const r = toolsBtnRef.current?.getBoundingClientRect();
-      if (r) setToolsPos({ x: r.left, y: r.bottom + 8 });
-    }
-    toolsOpenRef.current = open;
-    setToolsOpen(open);
-    if (!open) setShowEmojis(false);
+  const setMenu = useCallback((m: Menu | null) => {
+    setMenuState(m);
+    setSub(null);
   }, []);
-  const toggleTools = useCallback(
-    (force?: boolean) => setTools(force !== undefined ? force : !toolsOpenRef.current),
-    [setTools]
-  );
 
-  // Fixed-anchored panel: close if the page layout moves under it.
+  // A press anywhere else closes the open menu.
   useEffect(() => {
-    if (!toolsOpen) return;
-    const close = (e: Event) => {
-      if (e.target instanceof Element && e.target.closest("#toolsPanel")) return;
-      setTools(false);
+    if (!menu) return;
+    const close = (e: PointerEvent) => {
+      if (!(e.target as Element).closest?.(".b-menu, [aria-haspopup]")) setMenu(null);
     };
-    window.addEventListener("resize", close);
-    window.addEventListener("scroll", close, true);
-    return () => {
-      window.removeEventListener("resize", close);
-      window.removeEventListener("scroll", close, true);
-    };
-  }, [toolsOpen, setTools]);
+    document.addEventListener("pointerdown", close, true);
+    return () => document.removeEventListener("pointerdown", close, true);
+  }, [menu, setMenu]);
+
+  useEffect(() => setPal(false), [sel]);
+
+  /* ---------- put the small toolbar where it covers the fewest pieces ---------- */
+  useLayoutEffect(() => {
+    const el = floatRef.current;
+    const stage = stageRef.current;
+    const fig = stage?.querySelector(".rep.sel .fig");
+    if (!el || !stage || !fig) return;
+    const st = stage.getBoundingClientRect();
+    const f = fig.getBoundingClientRect();
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const cx = f.left + f.width / 2 - st.left;
+    const cy = f.top + f.height / 2 - st.top;
+    const top = f.top - st.top;
+    const bottom = f.bottom - st.top;
+    const spots = [16, 52, 90].flatMap((g) => [
+      [cx - w / 2, top - g - h], [cx - w / 2, bottom + g],
+      [f.right - st.left + g, cy - h / 2], [f.left - st.left - g - w, cy - h / 2],
+    ]);
+    const blocks = [...stage.querySelectorAll(".rep .fig, .rep .lbl, .rep.sel .rot i, .b-zoom")].map((b) => {
+      const q = b.getBoundingClientRect();
+      return { l: q.left - st.left - 6, r: q.right - st.left + 6, t: q.top - st.top - 6, b: q.bottom - st.top + 6 };
+    });
+    let best = { cost: Infinity, x: 0, y: 0 };
+    spots.forEach(([sx, sy], i) => {
+      const x = Math.max(8, Math.min(st.width - w - 8, sx));
+      const y = Math.max(8, Math.min(st.height - h - 8, sy));
+      let cost = i * 2 + Math.abs(x - sx) + Math.abs(y - sy);
+      for (const b of blocks) {
+        const iw = Math.min(x + w, b.r) - Math.max(x, b.l);
+        const ih = Math.min(y + h, b.b) - Math.max(y, b.t);
+        if (iw > 0 && ih > 0) cost += 60 + iw * ih;
+      }
+      if (cost < best.cost) best = { cost, x, y };
+    });
+    el.style.left = `${best.x}px`;
+    el.style.top = `${best.y}px`;
+  });
 
   const setZoom = (v: number) => setZoomVal(Math.max(40, Math.min(220, Math.round(v))));
 
@@ -396,17 +433,21 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
         if (k === "z") { e.preventDefault(); undo(); return; }
         if (k === "b") { e.preventDefault(); sendBack(selRef.current); return; }
         if (k === "s") { e.preventDefault(); takeSnap(); return; }
-        if (k === "e") { e.preventDefault(); toggleTools(); return; }
+        if (k === "e") { e.preventDefault(); if (!clientRef.current) setMenuState((m) => (m === "tools" ? null : "tools")); return; }
         if (k === "g") { e.preventDefault(); groupAction(); return; }
       }
-      if (e.key === "Escape") { setTool(null); setPicking(false); setGroupSel([]); setCtx(null); setTools(false); return; }
+      if (e.key === "Escape") {
+        setTool(null); setPicking(false); setGroupSel([]); setCtx(null); setMenu(null); setPal(false); setDialog(null);
+        setClient(false);
+        return;
+      }
       const r = repsRef.current.find((x) => x.id === selRef.current);
       if (!r) return;
       let handled = true;
       if (e.key === "ArrowLeft") r.rot -= 5;
       else if (e.key === "ArrowRight") r.rot += 5;
       else if (e.key === "ArrowUp") r.y = Math.max(6, r.y - 1.2);
-      else if (e.key === "ArrowDown") r.y = Math.min(94, r.y + 1.2);
+      else if (e.key === "ArrowDown") r.y = Math.min(Math.max(90, r.y), r.y + 1.2);
       else if (e.key === "Delete" || e.key === "Backspace") { deleteSel(); return; }
       else handled = false;
       if (handled) {
@@ -416,7 +457,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [applyReps, deleteSel, duplicateSel, groupAction, sendBack, setTools, takeSnap, toggleTools, toast, undo]);
+  }, [applyReps, deleteSel, duplicateSel, groupAction, sendBack, setMenu, takeSnap, undo]);
 
   /* ---------- board pointer handling: drag / rotate / resize / pan ---------- */
   const boardPoint = (e: React.PointerEvent, board: HTMLElement): [number, number] => {
@@ -438,12 +479,11 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     const board = boardRef.current;
     if (!board) return;
     // Palette / context menu live inside the board: never deselect from them.
-    if ((e.target as Element).closest?.(".floatpal, .ctxmenu")) return;
+    if ((e.target as Element).closest?.(".b-pop")) return;
     if ((e.target as Element).closest?.(".lbl-edit")) return;
     setCtx(null);
-    setTools(false);
     // The board keeps focus where it was; finish naming so keys act on the board again.
-    if (document.activeElement?.closest(".snaps")) (document.activeElement as HTMLElement).blur();
+    if (document.activeElement?.closest(".b-snaps, .b-side")) (document.activeElement as HTMLElement).blur();
     if (toolRef.current) {
       const pt = boardPoint(e, board);
       dragRef.current = { mode: "draw", pts: [pt] };
@@ -471,6 +511,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
       } else {
         // Tap/click on empty board: drop selection (palette hides with selRep).
         setSel(0);
+        setPanel((p) => (p === "notes" ? p : null));
       }
       return;
     }
@@ -520,7 +561,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
       const clamp = (d: number, vals: number[], lo: number, hi: number) =>
         Math.max(Math.min(0, Math.max(...vals.map((v) => lo - v))), Math.min(Math.max(0, Math.min(...vals.map((v) => hi - v))), d));
       const dx = clamp(((e.clientX - drag.sx) / b.width) * 100, o.map((q) => q.x), 4, 96);
-      const dy = clamp(((e.clientY - drag.sy) / b.height) * 100, o.map((q) => q.y), 8, 94);
+      const dy = clamp(((e.clientY - drag.sy) / b.height) * 100, o.map((q) => q.y), 8, 90);
       for (const q of o) {
         const m = repsRef.current.find((x) => x.id === q.id);
         if (m) { m.x = q.x + dx; m.y = q.y + dy; }
@@ -572,31 +613,31 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   };
 
   const onContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
-    if ((e.target as Element).closest?.(".floatpal, .ctxmenu") || !boardRef.current) return;
+    if ((e.target as Element).closest?.(".b-pop") || !boardRef.current) return;
     const id = repIdAt(e, boardRef.current);
     if (!id) return;
     e.preventDefault();
-    if (e.ctrlKey) return; // Mac Ctrl+click is multi-select here
+    if (e.ctrlKey || clientRef.current) return; // Mac Ctrl+click is multi-select here
     setSel(id);
-    const b = boardRef.current?.getBoundingClientRect();
+    const b = stageRef.current?.getBoundingClientRect();
     if (!b) return;
     setCtx({
-      x: Math.max(4, Math.min(e.clientX - b.left, b.width - 215)),
-      y: Math.max(4, Math.min(e.clientY - b.top, b.height - 255)),
+      x: Math.max(4, Math.min(e.clientX - b.left, b.width - 250)),
+      y: Math.max(4, Math.min(e.clientY - b.top, b.height - 270)),
     });
   };
 
   /* ---------- Rep Box ---------- */
   const addReps = (kind: RepKind, color: string, x: number, y: number, count: number) => {
     pushHist();
-    const names: Record<RepKind, string> = { person: "Circle", child: "Square", neutral: "Triangle", object: "Diamond", line: "Line", arrow: "Arrow", text: "Text", emoji: "Emoji", image: "Image", stroke: "" };
+    const names: Record<RepKind, string> = { person: "Person", child: "Role", neutral: "Event", object: "Object", line: "Line", arrow: "Arrow", text: "Text", emoji: "Emoji", image: "Image", stroke: "" };
     let last: Rep | null = null;
     const list = [...repsRef.current];
     for (let i = 0; i < count; i++) {
       const n: Rep = {
         id: ++seqRef.current, label: `${names[kind]} ${list.length + 1}`, kind, c: color,
         x: Math.min(94, x + i * 4), y: Math.min(92, y + i * 3), rot: 0,
-        size: kind === "child" ? 70 : 100, notes: "",
+        size: 100, notes: "",
       };
       list.push(n);
       last = n;
@@ -604,7 +645,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     applyReps(list);
     if (last) setSel(last.id);
     setMoves((m) => m + 1);
-    toast(`${count > 1 ? count + " reps" : last?.label} added — drag to place`);
+    toast(`${count > 1 ? count + " pieces" : last?.label} added — drag to place`);
   };
 
   /** Add one Tools-menu item near the middle of the board and select it. */
@@ -640,30 +681,6 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     }
   };
 
-  const onBoxHeaderDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if ((e.target as Element).closest?.("button")) return;
-    const stage = stageRef.current;
-    const box = e.currentTarget.parentElement;
-    if (!stage || !box) return;
-    const st = stage.getBoundingClientRect();
-    const r = box.getBoundingClientRect();
-    const dx = e.clientX - r.left;
-    const dy = e.clientY - r.top;
-    const move = (ev: PointerEvent) => {
-      setBoxPos({
-        x: Math.max(4, Math.min(st.width - 60, ev.clientX - st.left - dx)),
-        y: Math.max(4, Math.min(st.height - 44, ev.clientY - st.top - dy)),
-      });
-    };
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    e.preventDefault();
-  };
-
   const onBoardDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     try {
@@ -695,46 +712,36 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
         return { ...o, dist, rel };
       })
       .sort((a, b) => b.dist - a.dist)
-      .slice(0, 7);
-  })();
-
-  const palLeft = (() => {
-    const W = boardRef.current?.clientWidth || 760;
-    const half = 180;
-    if (!selRep) return 0;
-    return Math.max(half, Math.min(W - half, (selRep.x / 100) * W));
+      .slice(0, 7)
+      .sort((a, b) => a.rel - b.rel); // left to right, as they see it
   })();
 
   const clock = `${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`;
-  const shownSnaps = snaps.length ? snaps : [{ name: "Beginning", state: reps } as Snapshot];
 
   const toolAction = (t: string) => {
-    if (t === "emoji") { setShowEmojis((v) => !v); return; }
-    toggleTools(false);
+    setMenu(null);
     setPicking(false);
     setTool(null);
+    setToastMsg(""); // never leave an old message over the drawing or group bar
     if (t === "background") {
       const idx = SKINS.indexOf(skin);
       const nx = SKINS[(idx + 1) % SKINS.length];
       setSkin(nx);
       toast("Board background changed");
-    } else if (t === "delete") deleteSel();
-    else if (t === "group") groupAction();
+    } else if (t === "group") groupAction();
     else if (t === "ungroup") ungroupAction();
     else if (t === "hand") {
       setPanMode(!panMode);
-      toast(panMode ? "Hand off" : "Hand on — drag empty board to move it");
-    } else if (t === "shapes") {
-      setBoxMin(false);
-      setBoxPos({ x: 14, y: 14 });
-      toast("Pick a shape from the Reps box");
+      toast(panMode ? "Board stays put" : "Drag an empty part of the board to move it");
     } else if (t === "text") {
       const n = addItem({ kind: "text", label: "Text" });
       setSel(n.id);
       openLabelEditor(n.id);
     } else if (t === "arrow") {
       setSel(addItem({ kind: "arrow", label: "Arrow" }).id);
-      toast("Arrow added — drag to place, ⟳ to turn");
+      toast("Arrow added — drag to place it, or its round handle to turn");
+    } else if (t === "line") {
+      addReps("line", INK, 42 + Math.random() * 16, 42 + Math.random() * 16, 1);
     } else if (t === "image") fileRef.current?.click();
     else if (t === "pen" || t === "brush") {
       setSel(0);
@@ -760,542 +767,533 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     setEditingId(null);
   };
 
+  const edit = (change: (r: Rep) => void) => {
+    const rr = repsRef.current.find((x) => x.id === selRef.current);
+    if (!rr) return;
+    change(rr);
+    applyReps([...repsRef.current]);
+  };
+  const act = (f: () => void) => () => { setMenu(null); f(); };
+
+  const toggleSession = async () => {
+    if (running) { setRunning(false); toast("Timer paused"); return; }
+    // First start of a cloud room is gated/recorded server-side (plan limits).
+    if (!serverStartedRef.current && isCloudRoomId(roomId)) {
+      const res = await startRoomInCloud(roomId);
+      if (!res.ok) {
+        toast(
+          res.error === "free_limit_reached"
+            ? "Free sessions used — upgrade to start another"
+            : res.error === "wallet_empty"
+              ? "Wallet empty — top up to start a session"
+              : "Couldn't start the session on the server"
+        );
+        return;
+      }
+      serverStartedRef.current = true;
+      if (res.startedAt) setSecs(Math.max(0, Math.floor((Date.now() - new Date(res.startedAt).getTime()) / 1000)));
+    }
+    setRunning(true);
+    toast("Session live — plan time now counting");
+  };
+
+  const enterClient = () => {
+    setClient(true);
+    setSel(0);
+    setGroupSel([]);
+    setPicking(false);
+    setTool(null);
+    setPanel(null);
+    setPal(false);
+    setCtx(null);
+    setNamingSnap(null);
+    setToastMsg("");
+  };
+
+  const title = info.title || "Practice board";
+  const subtitle = [info.client && `Client: ${info.client}`, PHASES[phase]].filter(Boolean).join(" · ");
+  const started = running || secs > 0;
+  const saveProblem = saveState !== "just now";
+
+  /** Where the turn handle sits: just outside the figure, on the side it faces. */
+  const handleAt = (r: Rep) => {
+    const a = ((r.rot - 90) * Math.PI) / 180;
+    const k = r.size / 200;
+    const half =
+      r.kind === "stroke" ? `${((boardRef.current?.clientHeight ?? 0) * parseFloat(String(glyphSize(r).height))) / 200}px`
+        : r.kind === "arrow" || r.kind === "line" ? "12px"
+          : r.kind === "text" ? `${26 * k}px`
+            : r.kind === "image" ? `${120 * k}px`
+              : r.kind === "emoji" ? `${52 * k}px`
+                : `var(--piece) * ${k}`;
+    // Facing down: go past the name so the two never overlap.
+    const gap = Math.sin(a) > 0.55 && r.label && r.kind !== "text" ? 54 : 26;
+    const at = (v: number) => `calc(50% + ${v.toFixed(4)} * (${half} + ${gap}px))`;
+    return { left: at(Math.cos(a)), top: at(Math.sin(a)) };
+  };
+
+  const zoomControls = (
+    <>
+      <button onClick={() => setZoom(zoomVal - 10)} aria-label="Zoom out"><Icon n="minus" /></button>
+      <span id="zoomLabel">{zoomVal}%</span>
+      <button onClick={() => setZoom(zoomVal + 10)} aria-label="Zoom in"><Icon n="plus" /></button>
+      <button onClick={() => { setPanX(0); setPanY(0); setZoom(100); }} title="Fit board" aria-label="Fit board"><Icon n="fit" /></button>
+    </>
+  );
+
+  const pieceButtons = TOKEN_DEFS.map((t) => (
+    <button
+      key={t.kind}
+      data-add={t.kind}
+      data-c={t.c}
+      title={`Add ${t.label.toLowerCase()}`}
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData("text/plain", JSON.stringify({ kind: t.kind, c: t.c }));
+        e.dataTransfer.effectAllowed = "copy";
+      }}
+      onClick={() => {
+        addReps(t.kind, t.c, 32 + Math.random() * 25, 32 + Math.random() * 25, dupCount);
+        if (panel === "add") setPanel(null);
+      }}
+    >
+      <span className="piece"><TokenSvg kind={t.kind} color={t.c} /></span>
+      {t.label}
+    </button>
+  ));
+
+  const snapList = snaps.length === 0 ? (
+    <p className="b-empty">No snapshots yet. Take one to keep a moment. Your client sees their names on the summary.</p>
+  ) : (
+    snaps.map((s, i) => (
+      <div key={i} className="b-snap">
+        <button
+          className="b-thumb"
+          title="Restore this snapshot"
+          aria-label={`Restore ${snapName(s, i)}`}
+          onClick={() => {
+            pushHist();
+            applyReps(JSON.parse(JSON.stringify(s.state)) as Rep[]);
+            setSel(0);
+            setMoves((m) => m + 1);
+            toast(`Restored “${snapName(s, i)}”. Undo goes back.`);
+          }}
+        >
+          {s.state.map((r) => (
+            <i key={r.id} style={{ left: `${r.x}%`, top: `${r.y}%`, background: r.c }} />
+          ))}
+        </button>
+        {namingSnap === i ? (
+          <input
+            className="snapname"
+            autoFocus
+            maxLength={40}
+            aria-label="Snapshot name"
+            placeholder={defaultSnapName(i)}
+            defaultValue={snapName(s, i)}
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => {
+              const name = e.currentTarget.value;
+              setSnaps((prev) => prev.map((p, n) => (n === i ? { ...p, name, named: true } : p)));
+            }}
+            onBlur={() => setNamingSnap((n) => (n === i ? null : n))}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.currentTarget.blur(); }
+            }}
+          />
+        ) : (
+          <button className="snapname" title={`${snapName(s, i)} (tap to rename)`} aria-label={`Rename ${snapName(s, i)}`} onClick={() => setNamingSnap(i)}>
+            <span>{snapName(s, i)}</span>
+          </button>
+        )}
+      </div>
+    ))
+  );
+
+  const menuButton = (m: Menu) => ({
+    "aria-haspopup": "true" as const,
+    "aria-expanded": menu === m,
+    onClick: () => setMenu(menu === m ? null : m),
+  });
+
   return (
-    <section className="screen on roomwrap">
-      <div className="app">
-        {/* navbar — Let's Constellate order for switchers */}
-        <div className="topbar">
-          <Link href="/dashboard">
-            <button>⌂ Home</button>
-          </Link>
-          <button id="undo" onClick={undo} title="Back Step — Ctrl+Z">↩</button>
-          <button id="redo" onClick={redo} title="Forward Step">↪</button>
-          <button onClick={() => bringFront(sel)} title="Bring rep to front">⤒ Front</button>
-          <button onClick={() => sendBack(sel)} title="Send rep to back — Ctrl+B">⤓ Back</button>
-          <span className="tools-wrap">
-            <button ref={toolsBtnRef} id="btnTools" aria-haspopup="true" aria-expanded={toolsOpen} title="Tool Box — Ctrl+E" onClick={(e) => { e.stopPropagation(); toggleTools(); }}>
-              🧰 Tools ▾
-            </button>
-            {toolsOpen && (
-              <div
-                className="tools-panel"
-                id="toolsPanel"
-                role="menu"
-                aria-label="Tools"
-                style={toolsPos ? { position: "fixed", top: toolsPos.y, left: toolsPos.x } : undefined}
-              >
-                <button data-tool="hand" onClick={() => toolAction("hand")}>✋ Hand <small>move board</small></button>
-                <button data-tool="text" onClick={() => toolAction("text")}>T Text</button>
-                <button data-tool="shapes" onClick={() => toolAction("shapes")}>⬜ Shapes</button>
-                <button data-tool="emoji" aria-expanded={showEmojis} onClick={() => toolAction("emoji")}>🙂 Emoji <small>{showEmojis ? "▾" : "▸"}</small></button>
-                {showEmojis && (
-                  <div className="emoji-grid" role="group" aria-label="Choose an emoji">
-                    {EMOJIS.map((m) => (
-                      <button key={m.n} title={m.n} aria-label={m.n} onClick={() => {
-                        setSel(addItem({ kind: "emoji", label: m.n, glyph: m.g }).id);
-                        toggleTools(false);
-                        toast(`${m.n} added — drag to place`);
-                      }}>{m.g}</button>
-                    ))}
-                  </div>
-                )}
-                <button data-tool="image" onClick={() => toolAction("image")}>🖼 Image</button>
-                <button data-tool="arrow" onClick={() => toolAction("arrow")}>➔ Arrow</button>
-                <button data-tool="pen" onClick={() => toolAction("pen")}>✎ Pen</button>
-                <button data-tool="brush" onClick={() => toolAction("brush")}>🖌 Brush</button>
-                <div className="sep" />
-                <button data-tool="background" onClick={() => toolAction("background")}>🎨 Board background</button>
-                <button data-tool="delete" onClick={() => toolAction("delete")}>🗑 Delete</button>
-                <button data-tool="group" onClick={() => toolAction("group")}>Group <small>Ctrl+G</small></button>
-                <button data-tool="ungroup" onClick={() => toolAction("ungroup")}>Ungroup</button>
-              </div>
-            )}
-          </span>
-          <span className="row zoomwrap fitrow" aria-label="Zoom">
-            <button onClick={() => setZoom(zoomVal - 10)} aria-label="Zoom out">−</button>
-            <span id="zoomLabel">{zoomVal}%</span>
-            <button onClick={() => setZoom(zoomVal + 10)} aria-label="Zoom in">+</button>
-            <button onClick={() => { setPanX(0); setPanY(0); setZoom(100); }} title="Fit board">⛶</button>
-          </span>
-          <button
-            id="btnPan"
-            aria-pressed={panMode}
-            className={panMode ? "on" : ""}
-            title="Move the board"
-            onClick={() => { setPanMode((p) => !p); toast(panMode ? "Pan off" : "Pan on — drag empty board to move it"); }}
-          >
-            ✋ Pan
-          </button>
-          <span className="row fitrow" style={{ marginLeft: "auto" }}>
-            <button id="btnBlind" aria-pressed={blind} className={blind ? "on" : ""} title="Blind mode — hide all labels"
-              onClick={() => { setBlind((b) => !b); toast(blind ? "Blind mode off" : "Blind mode on — labels hidden, even in exports"); }}>
-              ◉ Blind
-            </button>
-            <button id="btnSnapTop" title="Session snapshot — Ctrl+S" onClick={takeSnap}>＋ Snapshot</button>
-            <span className="timer" id="timer" aria-live="off" style={running ? { color: "var(--accent)", borderColor: "var(--accent)" } : undefined}>{clock}</span>
-            <button className="primary" id="btnSession" onClick={async () => {
-              if (running) { setRunning(false); toast("Timer paused"); return; }
-              // First start of a cloud room is gated/recorded server-side (plan limits).
-              if (!serverStartedRef.current && isCloudRoomId(roomId)) {
-                const res = await startRoomInCloud(roomId);
-                if (!res.ok) {
-                  toast(
-                    res.error === "free_limit_reached"
-                      ? "Free sessions used — upgrade to start another"
-                      : res.error === "wallet_empty"
-                        ? "Wallet empty — top up to start a session"
-                        : "Couldn't start the session on the server"
-                  );
-                  return;
-                }
-                serverStartedRef.current = true;
-                if (res.startedAt) {
-                  setSecs(Math.max(0, Math.floor((Date.now() - new Date(res.startedAt).getTime()) / 1000)));
-                }
-              }
-              setRunning(true); toast("Session live — plan time now counting");
-            }}>
-              {running ? "⏸ Pause timer" : secs > 0 ? "▶ Resume session" : "▶ Start session"}
-            </button>
-            <button id="btnAccount" title="Account details and Settings" onClick={() => toast("Account details and Settings (full app)")}>⚙</button>
-          </span>
-        </div>
-
-        <div className="subbar">
-          <span className="sess"><b>Session — “{info.title || "Practice board"}”</b> <small>{[info.client && `Client: ${info.client}`, info.intention && `“${info.intention}”`].filter(Boolean).join(" · ")}</small></span>
-          <button className="ghost fit" id="btnPhases" aria-expanded={phasesOpen}
-            onClick={() => setPhasesOpen((o) => !o)}>
-            {phasesOpen ? "Phases ▾" : "Phases ▸"}
-          </button>
-          {phasesOpen && (
-            <div className="phases" id="phases" role="tablist" aria-label="Session phase">
-              {PHASES.map((p, i) => (
-                <button key={p} className={`phase${i === phase ? " on" : ""}`} onClick={() => setPhase(i)}>{p}</button>
-              ))}
-            </div>
-          )}
-          <span className="row fitrow" style={{ marginLeft: "auto" }}>
-            <button id="btnGround" onClick={() => setShowGround(true)}>Grounding</button>
-            <Link href={`/summary?id=${roomId}`}>
-              <button
-                className="ghost"
-                onClick={() => {
-                  void endRoomInCloud(roomId, secs);
-                }}
-              >
-                End &amp; summary →
-              </button>
-            </Link>
-          </span>
-        </div>
-
-        <div className="work">
-          {/* canvas */}
-          <div className="stage" ref={stageRef}>
-            <div className="repbox" id="repBox" style={{ left: boxPos.x, top: boxPos.y }} aria-label="Rep box">
-              <div className="repbox-head" id="repBoxHead" onPointerDown={onBoxHeaderDown}>
-                <b>Reps</b>
-                <span className="repbox-dups" role="group" aria-label="Duplicates">
-                  {[1, 2, 3].map((n) => (
-                    <button key={n} data-dup={n} className={dupCount === n ? "on" : ""} onClick={() => setDupCount(n)}>×{n}</button>
-                  ))}
-                </span>
-                <button id="repBoxMin" title="Minimise rep box" aria-expanded={!boxMin} onClick={() => setBoxMin((m) => !m)}>{boxMin ? "+" : "–"}</button>
-              </div>
-              {!boxMin && (
-                <div className="repbox-body" id="repBoxBody">
-                  <small className="repbox-group">Objects</small>
-                  {TOKEN_DEFS.map((t) => (
-                    <button
-                      key={t.kind}
-                      data-add={t.kind}
-                      data-c={t.c}
-                      draggable
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData("text/plain", JSON.stringify({ kind: t.kind, c: t.c }));
-                        e.dataTransfer.effectAllowed = "copy";
-                      }}
-                      onClick={() => addReps(t.kind, t.c, 35 + Math.random() * 25, 35 + Math.random() * 25, dupCount)}
-                    >
-                      <TokenSvg kind={t.kind} color={t.c} />
-                      <span>{t.label}</span>
-                    </button>
-                  ))}
-                  <button
-                    data-add={LINE_DEF.kind}
-                    data-c={LINE_DEF.c}
-                    draggable
-                    style={{ gridColumn: "1 / -1", flexDirection: "row", justifyContent: "center", gap: 8 }}
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData("text/plain", JSON.stringify({ kind: LINE_DEF.kind, c: LINE_DEF.c }));
-                      e.dataTransfer.effectAllowed = "copy";
-                    }}
-                    onClick={() => addReps(LINE_DEF.kind, LINE_DEF.c, 35 + Math.random() * 25, 35 + Math.random() * 25, dupCount)}
-                  >
-                    <span style={{ width: 52, height: 16, flex: "none" }}>
-                      <TokenSvg kind={LINE_DEF.kind} color={LINE_DEF.c} />
-                    </span>
-                    <span>{LINE_DEF.label}</span>
-                  </button>
-                  <small>Click to add · drag onto board</small>
-                </div>
-              )}
-            </div>
-
-            <input
-              ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden aria-label="Choose a picture"
-              onChange={(e) => { void onPickImage(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }}
-            />
-            {tool && (
-              <div className="modebar" role="toolbar" aria-label="Drawing">
-                <b>{tool === "pen" ? "✎ Pen" : "🖌 Brush"}</b>
-                {DRAW_COLORS.map((c) => (
-                  <button key={c} className={`sw${drawColor === c ? " on" : ""}`} style={{ background: c }} aria-label={`Draw in ${c}`} onClick={() => setDrawColor(c)} />
-                ))}
-                <button className="primary" onClick={() => setTool(null)}>Done</button>
-              </div>
-            )}
-            {picking && (
-              <div className="modebar" role="toolbar" aria-label="Group">
-                <span>Tap the items to group</span>
-                <button className="primary" disabled={groupSel.length < 2} onClick={groupAction}>Group {groupSel.length || ""}</button>
-                <button onClick={() => { setPicking(false); setGroupSel([]); }}>Cancel</button>
-              </div>
-            )}
-
-            <div
-              className={`board ${skin}${blind ? " blind" : ""}${panMode ? " panning" : ""}${tool ? " drawing" : ""}${idle ? " idle" : ""}`}
-              id="board"
-              ref={boardRef}
-              style={{ transform: `translate(${panX}px,${panY}px) scale(${zoomVal / 100})` }}
-              aria-label="Constellation board. Drag representatives to move them."
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={onPointerCancel}
-              onContextMenu={onContextMenu}
-              onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }}
-              onDrop={onBoardDrop}
-            >
-              {reps.map((r) => (
-                <div
-                  key={r.id}
-                  className={`rep k-${r.kind}${r.id === sel ? " sel" : ""}${groupSel.includes(r.id) ? " picked" : ""}${selRep?.gid && r.gid === selRep.gid ? " mate" : ""}`}
-                  data-id={r.id}
-                  style={{ left: `${r.x}%`, top: `${r.y}%`, ...(r.kind === "stroke" ? glyphSize(r) : null) }}
-                  tabIndex={0}
-                  role="button"
-                  aria-label={r.label || "Drawing"}
-                  onClick={(e) => { if (!tool && !picking && !e.ctrlKey && !e.metaKey) setSel(r.id); }}
-                >
-                  <span className="rot" data-rot={r.id} title="Drag or click to turn">⟳</span>
-                  <span className="rsz" data-rsz={r.id} title="Drag to resize" />
-                  {isGlyphKind(r) ? (
-                    !(r.kind === "text" && editingId === r.id) && (
-                      <span
-                        className="fig"
-                        style={{
-                          ...(r.kind === "stroke" ? { width: "100%", height: "100%" } : glyphSize(r)),
-                          aspectRatio: "auto", borderRadius: 6, transform: `rotate(${r.rot}deg)`,
-                        }}
-                      >
-                        <RepGlyph r={r} />
-                      </span>
-                    )
-                  ) : r.kind === "line" ? (
-                    <span
-                      className="fig"
-                      style={{
-                        width: `${1.7 * r.size}px`,
-                        height: 6,
-                        borderRadius: 999,
-                        background: r.c,
-                        transform: `rotate(${r.rot}deg)`,
-                      }}
-                    />
-                  ) : (
-                    <span
-                      className={`fig${r.kind === "child" ? " k-square" : ""}`}
-                      style={{ width: (52 * r.size) / 100, height: (52 * r.size) / 100, transform: `rotate(${r.rot}deg)` }}
-                    >
-                      <TokenSvg kind={r.kind} color={r.c} />
-                    </span>
-                  )}
-                  {editingId === r.id ? (
-                    <input
-                      className="lbl-edit"
-                      defaultValue={r.label}
-                      autoFocus
-                      aria-label="Edit label"
-                      style={{ width: Math.max(76, r.label.length * 7 + 28) }}
-                      onFocus={(e) => e.currentTarget.select()}
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={(e) => e.stopPropagation()}
-                      onDoubleClick={(e) => e.stopPropagation()}
-                      onBlur={(e) => commitLabel(true, e.currentTarget.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") { e.preventDefault(); commitLabel(true, e.currentTarget.value); }
-                        else if (e.key === "Escape") { e.preventDefault(); commitLabel(false, ""); }
-                      }}
-                    />
-                  ) : r.kind === "text" || !r.label ? null : (
-                    <span className="lbl" onDoubleClick={(e) => { e.stopPropagation(); openLabelEditor(r.id); }}>{r.label}</span>
-                  )}
-                </div>
-              ))}
-
-              {drawPts.length > 1 && tool && (
-                <svg className="drawlayer" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                  <path d={toPath(drawPts)} fill="none" stroke={drawColor} {...strokeStyle(tool)} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-                </svg>
-              )}
-
-              {selRep && !picking && selRep.kind !== "emoji" && selRep.kind !== "image" && (
-                <div
-                  className="floatpal"
-                  id="floatPal"
-                  role="group"
-                  aria-label="Selected representative colour"
-                  style={{
-                    display: "flex",
-                    left: palLeft,
-                    top: `${selRep.y}%`,
-                    transform: selRep.y < 24 ? "translate(-50%,78px)" : "translate(-50%,calc(-100% - 72px))",
-                  }}
-                >
-                  {COLORS.map((c) => (
-                    <button
-                      key={c}
-                      className={`sw${selRep.c.toLowerCase() === c.toLowerCase() ? " on" : ""}`}
-                      data-c={c}
-                      style={{ background: c }}
-                      aria-label={`Colour ${c}`}
-                      onClick={() => {
-                        const rr = repsRef.current.find((x) => x.id === selRef.current);
-                        if (rr) { rr.c = c; applyReps([...repsRef.current]); }
-                      }}
-                    />
-                  ))}
-                  <span style={{ width: 1, height: 20, background: "var(--line)" }} aria-hidden="true" />
-                  <span className="mixwrap">
-                    <input
-                      type="color"
-                      id="customCol"
-                      value={selRep.c}
-                      title="Custom colour mixer — choose any colour"
-                      aria-label="Custom colour mixer"
-                      className={COLORS.some((c) => c.toLowerCase() === selRep.c.toLowerCase()) ? "" : "on"}
-                      onInput={(e) => {
-                        const rr = repsRef.current.find((x) => x.id === selRef.current);
-                        if (rr) { rr.c = e.currentTarget.value; applyReps([...repsRef.current]); }
-                      }}
-                    />
-                    <span className="plus">+</span>
-                  </span>
-                </div>
-              )}
-
-              {ctx && (
-                <div className="ctxmenu" id="ctxMenu" style={{ left: ctx.x, top: ctx.y }} role="menu" aria-label="Representative actions">
-                  <button data-act="dup" onClick={() => { setCtx(null); duplicateSel(); }}>Duplicate <span className="kbd">Ctrl+D</span></button>
-                  <button data-act="front" onClick={() => { setCtx(null); bringFront(sel); }}>Bring to front</button>
-                  <button data-act="back" onClick={() => { setCtx(null); sendBack(sel); }}>Send to back <span className="kbd">Ctrl+B</span></button>
-                  <button data-act="viewas" onClick={() => { setCtx(null); toast(`Viewing as ${selRep?.label} — see Perspective preview`); document.querySelector(".persp")?.scrollIntoView({ behavior: "smooth", block: "center" }); }}>👁 View as this rep</button>
-                  <div className="sep" />
-                  <button data-act="group" onClick={() => { setCtx(null); groupAction(); }}>Group <span className="kbd">Ctrl+G</span></button>
-                  <button data-act="ungroup" onClick={() => { setCtx(null); ungroupAction(); }}>Ungroup</button>
-                  <div className="sep" />
-                  <button data-act="delete" onClick={() => { setCtx(null); deleteSel(); }}>Delete <span className="kbd">Del</span></button>
-                </div>
-              )}
-            </div>
+    <section className={`room${client ? " client" : ""}${panel && !client ? " open" : ""}${idle ? " idle" : ""}`}>
+      {!client && (
+        <header className="b-bar">
+          <Link href="/dashboard" className="b-btn" aria-label="Your rooms" title="Your rooms"><Icon n="back" /></Link>
+          <div className="b-title">
+            <h1 title={title}>{title}</h1>
+            {saveProblem ? <span className="bad" id="saveState">Problem: {saveState}</span> : <span>{subtitle}</span>}
           </div>
+          <button className="big" id="btnPhases" aria-label="Phase" title="Session phase" {...menuButton("phase")}><Icon n="flag" /><span className="w">Phase</span></button>
+          <span className="gap" />
+          <button className="big" id="undo" onClick={undo} aria-label="Undo" title="Undo (Ctrl+Z)"><Icon n="undo" /></button>
+          <button className="big" id="redo" onClick={redo} aria-label="Redo" title="Redo"><Icon n="redo" /></button>
+          <button className="big" id="btnSnap" onClick={takeSnap} aria-label="Take snapshot" title="Take a snapshot (Ctrl+S)"><Icon n="camera" /><span className="w">Snapshot</span></button>
+          <button className={`big${panel === "notes" ? " on" : ""}`} id="btnNotes" aria-pressed={panel === "notes"} aria-label="Private notes" title="Private notes" onClick={() => setPanel(panel === "notes" ? null : "notes")}><Icon n="note" /><span className="w">Notes</span></button>
+          <span className="gap" />
+          <button
+            id="btnSession"
+            className={running ? "line live" : started ? "line" : "primary"}
+            aria-label={running ? "Pause timer" : started ? "Resume session" : "Start session"}
+            title={started ? undefined : "Preparation doesn't use plan time"}
+            onClick={toggleSession}
+          >
+            <Icon n={running ? "pause" : "play"} />
+            {started ? <span id="timer">{clock}</span> : <span>Start<span className="t"> session</span></span>}
+          </button>
+          <button className="line big" id="btnClient" onClick={enterClient} title="Show only the board, for screen sharing"><Icon n="eye" /><span className="t">Client view</span></button>
+          <button className={`big ${started ? "primary" : "line"}`} id="btnEnd" onClick={() => setDialog("end")}>End session</button>
+          <button className="big" id="btnMore" aria-label="More" title="More" {...menuButton("more")}><Icon n="more" /></button>
+        </header>
+      )}
 
-          {/* right drawer */}
-          <aside className="drawer" aria-label="Selected representative and notes" onPointerDown={(e) => e.stopPropagation()}>
-            <div>
-              <label htmlFor="repLabel">Selected representative</label>
-              <div className="row" style={{ marginTop: 6 }}>
+      {!client && (
+        <nav className="b-rail" aria-label="Add a piece">
+          {pieceButtons}
+          <hr />
+          <button id="btnTools" title="Tools (Ctrl+E)" {...menuButton("tools")}><Icon n="tools" />Tools</button>
+        </nav>
+      )}
+
+      <main className="b-stage" ref={stageRef}>
+        <input
+          ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden aria-label="Choose a picture"
+          onChange={(e) => { void onPickImage(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }}
+        />
+        {tool && (
+          <div className="b-mode" role="toolbar" aria-label="Drawing">
+            {(["pen", "brush"] as const).map((t) => (
+              <button key={t} data-draw={t} className={tool === t ? "on" : ""} aria-pressed={tool === t} onClick={() => setTool(t)}>{t === "pen" ? "Pen" : "Brush"}</button>
+            ))}
+            {DRAW_COLORS.map((c) => (
+              <button key={c} className="b-sw" aria-pressed={drawColor === c} aria-label={`Draw in ${c}`} onClick={() => setDrawColor(c)}><i style={{ background: c }} /></button>
+            ))}
+            <button className="primary" onClick={() => setTool(null)}>Done</button>
+          </div>
+        )}
+        {picking && (
+          <div className="b-mode" role="toolbar" aria-label="Group">
+            <span>Tap the pieces to group</span>
+            <button className="primary" disabled={groupSel.length < 2} onClick={groupAction}>Group {groupSel.length || ""}</button>
+            <button onClick={() => { setPicking(false); setGroupSel([]); }}>Cancel</button>
+          </div>
+        )}
+
+        <div
+          className={`b-board ${skin}${blind ? " blind" : ""}${panMode ? " panning" : ""}${tool ? " drawing" : ""}`}
+          id="board"
+          ref={boardRef}
+          style={{ transform: `translate(${panX}px,${panY}px) scale(${zoomVal / 100})` }}
+          aria-label="Constellation board. Drag pieces to move them."
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerCancel}
+          onContextMenu={onContextMenu}
+          onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }}
+          onDrop={onBoardDrop}
+        >
+          {reps.map((r) => (
+            <div
+              key={r.id}
+              className={`rep k-${r.kind}${r.id === sel ? " sel" : ""}${groupSel.includes(r.id) ? " picked" : ""}${selRep?.gid && r.gid === selRep.gid ? " mate" : ""}`}
+              data-id={r.id}
+              style={{ left: `${r.x}%`, top: `${r.y}%`, ...(r.kind === "stroke" ? glyphSize(r) : null) }}
+              tabIndex={0}
+              role="button"
+              aria-label={r.label || "Drawing"}
+              onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setSel(r.id); } }}
+              onClick={(e) => { if (!tool && !picking && !e.ctrlKey && !e.metaKey) setSel(r.id); }}
+            >
+              {isGlyphKind(r) ? (
+                !(r.kind === "text" && editingId === r.id) && (
+                  <span
+                    className="fig"
+                    style={{
+                      ...(r.kind === "stroke" ? { width: "100%", height: "100%" } : glyphSize(r)),
+                      borderRadius: 6, transform: `rotate(${r.rot}deg)`,
+                    }}
+                  >
+                    <RepGlyph r={r} />
+                  </span>
+                )
+              ) : r.kind === "line" ? (
+                <span
+                  className="fig"
+                  style={{ width: `${1.7 * r.size}px`, height: 6, borderRadius: 999, background: r.c, transform: `rotate(${r.rot}deg)` }}
+                />
+              ) : (
+                <span
+                  className="fig token"
+                  style={{ width: `calc(var(--piece) * ${r.size / 100})`, height: `calc(var(--piece) * ${r.size / 100})`, transform: `rotate(${r.rot}deg)` }}
+                >
+                  <TokenSvg kind={r.kind} color={r.c} />
+                </span>
+              )}
+              {r.id === sel && !picking && (
+                <>
+                  <span className="rot" data-rot={r.id} title="Drag to turn" style={handleAt(r)}><i /></span>
+                  {!client && <span className="rsz" data-rsz={r.id} title="Drag to resize"><i /></span>}
+                </>
+              )}
+              {editingId === r.id ? (
                 <input
-                  id="repLabel"
-                  value={selRep?.label ?? ""}
-                  onChange={(e) => {
-                    const rr = repsRef.current.find((x) => x.id === selRef.current);
-                    if (rr) { rr.label = e.target.value; applyReps([...repsRef.current]); }
+                  className="lbl-edit"
+                  defaultValue={r.label}
+                  autoFocus
+                  aria-label="Edit label"
+                  style={{ width: Math.max(90, r.label.length * 8 + 32) }}
+                  onFocus={(e) => e.currentTarget.select()}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => e.stopPropagation()}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                  onBlur={(e) => commitLabel(true, e.currentTarget.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") { e.preventDefault(); commitLabel(true, e.currentTarget.value); }
+                    else if (e.key === "Escape") { e.preventDefault(); commitLabel(false, ""); }
                   }}
                 />
-                <button className="fit" id="dupRep" title="Duplicate" onClick={duplicateSel}>⧉</button>
-                <button className="fit" id="delRep" title="Remove" onClick={deleteSel}>✕</button>
-              </div>
-              <p style={{ margin: "6px 0 0" }}>
-                <small>{selRep ? `${selRep.kind} · ${selRep.x < 50 ? "left" : "right"} side of board · ${moves} move${moves === 1 ? "" : "s"} this session` : "—"}</small>
-              </p>
+              ) : r.kind === "text" || !r.label ? null : (
+                <span className="lbl" onDoubleClick={(e) => { e.stopPropagation(); openLabelEditor(r.id); }}>{r.label}</span>
+              )}
             </div>
-            <p style={{ margin: 0 }}>
-              <small>Colour palette floats above the selected rep on the board — click a swatch there to recolour instantly.</small>
-            </p>
-            <div>
-              <label htmlFor="rotRange">Turning — <span id="rotVal">{selRep ? `${selRep.rot}°` : "0°"}</span></label>
-              <input
-                type="range" id="rotRange" min={-180} max={180}
-                value={selRep ? (((selRep.rot + 180) % 360 + 360) % 360) - 180 : 0}
-                style={{ marginTop: 6 }}
-                onInput={(e) => {
-                  const rr = repsRef.current.find((x) => x.id === selRef.current);
-                  if (rr) { rr.rot = +e.currentTarget.value; applyReps([...repsRef.current]); }
-                }}
-              />
-              <div className="row" style={{ marginTop: 6 }}>
-                <button onClick={() => { const rr = repsRef.current.find((x) => x.id === selRef.current); if (rr) { pushHist(); rr.rot = 90; setMoves((m) => m + 1); applyReps([...repsRef.current]); toast(`${rr.label} turned right`); } }}>Turn right</button>
-                <button onClick={() => { const rr = repsRef.current.find((x) => x.id === selRef.current); if (rr) { pushHist(); rr.rot = -90; setMoves((m) => m + 1); applyReps([...repsRef.current]); } }}>Turn away</button>
-              </div>
-            </div>
-            <div>
-              <label htmlFor="sizeRange">Stature / size — <span id="sizeVal">{selRep ? `${selRep.size}%` : "100%"}</span></label>
-              <input
-                type="range" id="sizeRange" min={55} max={150}
-                value={selRep?.size ?? 100}
-                style={{ marginTop: 6 }}
-                onInput={(e) => {
-                  const rr = repsRef.current.find((x) => x.id === selRef.current);
-                  if (rr) { rr.size = +e.currentTarget.value; applyReps([...repsRef.current]); }
-                }}
-              />
-            </div>
-            <div className="persp">
-              <label>Perspective preview — “See as this rep”</label>
-              <p style={{ margin: "4px 0 0" }}>
-                <small>{selRep ? `What ${selRep.label} can see:` : "Select a representative:"}</small>
-              </p>
-              <div className="pstrip">
-                {perspItems.length === 0 && <small>— alone on the board —</small>}
-                {perspItems.map((o) => {
-                  const inCone = Math.abs(o.rel) <= 60;
-                  const sz = Math.max(20, 64 - o.dist * 0.55) * (o.size / 100);
-                  return (
-                    <div key={o.id} className={`pfig${inCone ? "" : " off"}`}>
-                      <span style={{ width: sz, height: sz, display: "block" }}>
-                        {isGlyphKind(o) ? <RepGlyph r={{ ...o, size: o.kind === "emoji" ? (sz / 52) * 100 : (sz / 170) * 100 }} /> : <TokenSvg kind={o.kind} color={o.c} />}
-                      </span>
-                      <span>{o.label.split(" ")[0]}</span>
-                      <button className="go" onClick={() => setSel(o.id)}>{inCone ? "in view" : "edge"}</button>
-                    </div>
-                  );
-                })}
-              </div>
-              <p style={{ margin: "6px 0 0" }}>
-                <small>Left → centre → right of their gaze · nearer = larger. Click a figure to select them.</small>
-              </p>
-            </div>
-            <div>
-              <label htmlFor="repNotes">Observation notes (this rep)</label>
-              <textarea
-                id="repNotes" rows={2} style={{ marginTop: 6 }}
-                value={selRep?.notes ?? ""}
-                onChange={(e) => {
-                  const rr = repsRef.current.find((x) => x.id === selRef.current);
-                  if (rr) rr.notes = e.currentTarget.value;
-                }}
-              />
-            </div>
-            <div>
-              <label htmlFor="sessNotes">Session notes (private)</label>
-              <textarea id="sessNotes" rows={3} style={{ marginTop: 6 }} value={sessNotes} onChange={(e) => setSessNotes(e.currentTarget.value)} />
-            </div>
-            <div>
-              <label>Board skin</label>
-              <div className="skins" style={{ marginTop: 8 }}>
-                {SKINS.map((s) => (
-                  <button
-                    key={s}
-                    className={`skin${skin === s ? " on" : ""}`}
-                    data-skin={s}
-                    style={{ background: s === "linen" ? "#EFE7D8" : s === "forest" ? "#DCE3D2" : "#4A4A44" }}
-                    aria-label={`${s} board`}
-                    onClick={() => setSkin(s)}
-                  />
-                ))}
-              </div>
-            </div>
-            <div>
-              <label>Shortcuts (same keys as you may know)</label>
-              <p style={{ margin: "6px 0" }}>
-                <small>Ctrl+D duplicate · Ctrl+Z undo · Ctrl+G group · Ctrl+B send to back · Ctrl+E tools · Ctrl+S snapshot · <span className="kbd">←</span><span className="kbd">→</span> turn · Del remove</small>
-              </p>
-            </div>
-            <div>
-              <small>Autosaved ✓ <span id="saveState">{saveState}</span>
-                <br />Preparation doesn&apos;t use plan time.</small>
-            </div>
-          </aside>
+          ))}
+
+          {drawPts.length > 1 && tool && (
+            <svg className="drawlayer" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <path d={toPath(drawPts)} fill="none" stroke={drawColor} {...strokeStyle(tool)} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+            </svg>
+          )}
         </div>
 
-        <div className="stagebar">
-          <b style={{ fontSize: 13 }}>Snapshots</b>
-          <div className="snaps" id="snaps">
-            {shownSnaps.map((s, i) => (
-              <div key={i} className="snapbox">
+        {selRep && !client && !picking && !tool && editingId === null && !dragRef.current && (
+          pal && canColour(selRep) ? (
+            <div className="b-pop b-pal" ref={floatRef} role="group" aria-label="Colour">
+              {COLORS.map((c) => (
                 <button
-                  className="snap"
-                  title="Restore this snapshot"
-                  aria-label={`Restore ${snapName(s, i)}`}
-                  onClick={() => {
-                    pushHist();
-                    applyReps(JSON.parse(JSON.stringify(s.state)) as Rep[]);
-                    setMoves((m) => m + 1);
-                    toast(`Restored “${snapName(s, i)}”`);
-                  }}
-                >
-                  <span className="dots">
-                    {s.state.map((r) => (
-                      <i key={r.id} style={{ left: `${r.x}%`, top: `${r.y}%`, background: r.c }} />
-                    ))}
-                  </span>
-                </button>
-                {!snaps.length ? (
-                  <small>{snapName(s, i)}</small>
-                ) : namingSnap === i ? (
-                  <input
-                    className="snapname"
-                    autoFocus
-                    maxLength={40}
-                    aria-label="Snapshot name"
-                    placeholder={defaultSnapName(i)}
-                    defaultValue={snapName(s, i)}
-                    onFocus={(e) => e.currentTarget.select()}
-                    onChange={(e) => {
-                      const name = e.currentTarget.value;
-                      setSnaps((prev) => prev.map((p, n) => (n === i ? { ...p, name, named: true } : p)));
-                    }}
-                    onBlur={() => setNamingSnap((n) => (n === i ? null : n))}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.currentTarget.blur(); }
-                    }}
-                  />
-                ) : (
-                  <button className="snapname" title="Rename this snapshot" aria-label={`Rename ${snapName(s, i)}`} onClick={() => setNamingSnap(i)}>
-                    <span>{snapName(s, i)}</span> ✎
-                  </button>
-                )}
-              </div>
-            ))}
+                  key={c} className="b-sw" data-c={c} aria-label={`Colour ${c}`}
+                  aria-pressed={selRep.c.toLowerCase() === c.toLowerCase()}
+                  onClick={() => { pushHist(); edit((r) => { r.c = c; }); setPal(false); }}
+                ><i style={{ background: c }} /></button>
+              ))}
+              <label className="b-mix" title="Any colour">
+                <input type="color" id="customCol" value={selRep.c} aria-label="Any other colour" onInput={(e) => { const v = e.currentTarget.value; edit((r) => { r.c = v; }); }} />
+              </label>
+            </div>
+          ) : (
+            <div className="b-pop b-tb" ref={floatRef} role="toolbar" aria-label="Selected piece">
+              {canColour(selRep) && <button data-tb="colour" aria-label="Colour" title="Colour" onClick={() => setPal(true)}><i className="dot" style={{ background: selRep.c }} /></button>}
+              <button data-tb="turn" aria-label="Turn" title="Turn" onClick={() => { pushHist(); edit((r) => { r.rot += 45; }); setMoves((m) => m + 1); }}><Icon n="turn" /></button>
+              <button data-tb="dup" aria-label="Duplicate" title="Duplicate (Ctrl+D)" onClick={duplicateSel}><Icon n="copy" /></button>
+              <button data-tb="edit" aria-label="Name, size and more" title="Name, size and more" onClick={() => setPanel("piece")}><Icon n="edit" /></button>
+              <button data-tb="delete" aria-label="Remove" title="Remove (Del)" onClick={deleteSel}><Icon n="bin" /></button>
+            </div>
+          )
+        )}
+
+        {ctx && !client && (
+          <div className="b-pop b-menu" id="ctxMenu" style={{ left: ctx.x, top: ctx.y }} role="menu" aria-label="Piece actions">
+            <button data-act="front" onClick={() => { setCtx(null); bringFront(sel); }}>Bring to front</button>
+            <button data-act="back" onClick={() => { setCtx(null); sendBack(sel); }}>Send to back <kbd>Ctrl+B</kbd></button>
+            <button data-act="viewas" onClick={() => { setCtx(null); setPanel("piece"); }}>What they can see</button>
+            <hr />
+            <button data-act="group" onClick={() => { setCtx(null); groupAction(); }}>Group <kbd>Ctrl+G</kbd></button>
+            {selRep?.gid && <button data-act="ungroup" onClick={() => { setCtx(null); ungroupAction(); }}>Ungroup</button>}
           </div>
-          <button id="btnSnap" onClick={takeSnap}>＋ Take snapshot</button>
-          <small style={{ marginLeft: "auto" }}>Tip: tap a name to change it. Your client sees these names on the summary.</small>
+        )}
+
+        {!client && <div className="b-zoom" role="group" aria-label="Zoom">{zoomControls}</div>}
+      </main>
+
+      {!client && <section className="b-strip b-snaps" aria-label="Snapshots">{snapList}</section>}
+
+      {!client && (
+        <nav className="b-dock" aria-label="Board controls">
+          <button id="dockAdd" onClick={() => { setSel(0); setPanel(panel === "add" ? null : "add"); }}><Icon n="plus" />Add</button>
+          <button onClick={undo}><Icon n="undo" />Undo</button>
+          <button id="dockSnap" onClick={takeSnap}><Icon n="camera" />Snapshot</button>
+          <button id="dockNotes" onClick={() => setPanel(panel === "notes" ? null : "notes")}><Icon n="note" />Notes</button>
+          <button id="dockMore" {...menuButton("more")}><Icon n="more" />More</button>
+        </nav>
+      )}
+
+      {panel && !client && (
+        <aside className="b-side" aria-label={panel === "notes" ? "Private notes" : panel === "piece" ? "Selected piece" : panel === "add" ? "Add a piece" : "Snapshots"}>
+          <div className="b-tabs">
+            {panel === "add" || panel === "snaps" ? (
+              <h2>{panel === "add" ? "Add a piece" : "Snapshots"}</h2>
+            ) : (
+              <>
+                <button aria-pressed={panel === "piece"} onClick={() => setPanel("piece")}>Piece</button>
+                <button aria-pressed={panel === "notes"} onClick={() => setPanel("notes")}>Private notes</button>
+              </>
+            )}
+            <button className="shut" aria-label="Close panel" onClick={() => setPanel(null)}><Icon n="x" /></button>
+          </div>
+          <div className="b-body">
+            {panel === "add" && <div className="b-pieces">{pieceButtons}</div>}
+            {panel === "snaps" && <div className="b-snaps">{snapList}</div>}
+            {panel === "notes" && (
+              <>
+                <p className="b-lock"><Icon n="lock" /><span>Only you see these. Client view hides them, and they are never on your client&apos;s summary.</span></p>
+                {info.intention && <p className="b-int"><b>Intention</b>{info.intention}</p>}
+                <label>Session notes
+                  <textarea id="sessNotes" rows={6} value={sessNotes} onChange={(e) => setSessNotes(e.currentTarget.value)} />
+                </label>
+                {selRep && (
+                  <label>About {selRep.label || "this drawing"}
+                    <textarea id="repNotes" rows={3} placeholder="What you notice about this piece" value={selRep.notes ?? ""} onChange={(e) => { const v = e.currentTarget.value; edit((r) => { r.notes = v; }); }} />
+                  </label>
+                )}
+              </>
+            )}
+            {panel === "piece" && !selRep && <p className="b-lock">Tap a piece on the board to change its name, turn or size.</p>}
+            {panel === "piece" && selRep && (
+              <>
+                <label>{selRep.kind === "text" ? "Text" : "Name"}
+                  <input id="repLabel" value={selRep.label} onFocus={pushHist} onChange={(e) => { const v = e.target.value; edit((r) => { r.label = v; }); }} />
+                </label>
+                <label>Turn
+                  <input type="range" id="rotRange" min={-180} max={180} value={(((selRep.rot + 180) % 360 + 360) % 360) - 180} onPointerDown={pushHist} onChange={(e) => { const v = +e.currentTarget.value; edit((r) => { r.rot = v; }); }} />
+                </label>
+                <label>Size
+                  <input type="range" id="sizeRange" min={55} max={180} value={selRep.size} onPointerDown={pushHist} onChange={(e) => { const v = +e.currentTarget.value; edit((r) => { r.size = v; }); }} />
+                </label>
+                <div className="b-two">
+                  <button className="line" onClick={() => bringFront(sel)}>Bring to front</button>
+                  <button className="line" onClick={() => sendBack(sel)}>Send to back</button>
+                </div>
+                {selRep.kind !== "text" && selRep.kind !== "stroke" && (
+                  <div className="b-see">
+                    <h3>{selRep.label} can see</h3>
+                    {perspItems.length === 0 ? <p>No one else is on the board.</p> : (
+                      <div className="b-view">
+                        {perspItems.map((o) => {
+                          const inCone = Math.abs(o.rel) <= 60;
+                          const sz = Math.max(20, 64 - o.dist * 0.55) * (o.size / 100);
+                          return (
+                            <button key={o.id} className={inCone ? "" : "off"} title={inCone ? "In view" : "Out of view"} onClick={() => setSel(o.id)}>
+                              <span style={{ width: sz, height: sz, display: "block" }}>
+                                {isGlyphKind(o) ? <RepGlyph r={{ ...o, size: o.kind === "emoji" ? (sz / 52) * 100 : (sz / 170) * 100 }} /> : <TokenSvg kind={o.kind} color={o.c} />}
+                              </span>
+                              {o.label.split(" ")[0]}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <p>Left to right as they see it. Nearer is larger, and faded is out of view.</p>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </aside>
+      )}
+
+      {menu && !client && (
+        <div className={`b-pop b-menu at-${menu}`} id={menu === "tools" ? "toolsPanel" : undefined} role="menu" aria-label={menu === "tools" ? "Tools" : menu === "phase" ? "Session phase" : "More"}>
+          {menu === "phase" && PHASES.map((p, i) => (
+            <button key={p} role="menuitemradio" aria-checked={i === phase} className={i === phase ? "cur" : ""} onClick={act(() => setPhase(i))}>{p}</button>
+          ))}
+          {menu === "tools" && (
+            <>
+              <button data-tool="text" onClick={() => toolAction("text")}><Icon n="text" />Text</button>
+              <button data-tool="lines" aria-expanded={sub === "lines"} onClick={() => setSub(sub === "lines" ? null : "lines")}><Icon n="arrow" />Arrow or line</button>
+              {sub === "lines" && (
+                <div className="b-two">
+                  <button className="line" data-tool="arrow" onClick={() => toolAction("arrow")}>Arrow</button>
+                  <button className="line" data-tool="line" onClick={() => toolAction("line")}>Line</button>
+                </div>
+              )}
+              <button data-tool="emoji" aria-expanded={sub === "emoji"} onClick={() => setSub(sub === "emoji" ? null : "emoji")}><Icon n="face" />Emoji</button>
+              {sub === "emoji" && (
+                <div className="emoji-grid" role="group" aria-label="Choose an emoji">
+                  {EMOJIS.map((m) => (
+                    <button key={m.n} title={m.n} aria-label={m.n} onClick={act(() => {
+                      setSel(addItem({ kind: "emoji", label: m.n, glyph: m.g }).id);
+                      toast(`${m.n} added — drag to place`);
+                    })}>{m.g}</button>
+                  ))}
+                </div>
+              )}
+              <button data-tool="image" onClick={() => toolAction("image")}><Icon n="picture" />Picture</button>
+              <button data-tool="pen" onClick={() => toolAction("pen")}><Icon n="pen" />Pen and brush</button>
+              <hr />
+              <button data-tool="group" onClick={() => toolAction("group")}><Icon n="group" />Group pieces</button>
+              {selRep?.gid && <button data-tool="ungroup" onClick={() => toolAction("ungroup")}><Icon n="ungroup" />Ungroup</button>}
+              <button data-tool="hand" aria-pressed={panMode} onClick={() => toolAction("hand")}><Icon n="move" />{panMode ? "Stop moving the board" : "Move the board"}</button>
+              <button data-tool="background" onClick={() => toolAction("background")}><Icon n="drop" />Board background</button>
+              <hr />
+              <div className="b-row" role="group" aria-label="Pieces added per tap">
+                <span>Add per tap</span>
+                {[1, 2, 3].map((n) => (
+                  <button key={n} data-dup={n} className={dupCount === n ? "on" : ""} aria-pressed={dupCount === n} onClick={() => setDupCount(n)}>{n}</button>
+                ))}
+              </div>
+            </>
+          )}
+          {menu === "more" && (
+            <>
+              <div className="only-small">
+                <button id="moreClient" onClick={act(enterClient)}><Icon n="eye" />Client view</button>
+                <button id="moreSnaps" onClick={act(() => setPanel("snaps"))}><Icon n="camera" />Snapshots</button>
+                <button onClick={() => setMenu("phase")}><Icon n="flag" />Phase</button>
+                <button id="moreTools" onClick={() => setMenu("tools")}><Icon n="tools" />Tools</button>
+                <button onClick={act(redo)}><Icon n="redo" />Redo</button>
+                <div className="b-row">{zoomControls}</div>
+                <button id="moreEnd" onClick={act(() => setDialog("end"))}><Icon n="end" />End session</button>
+                <hr />
+              </div>
+              <button id="btnBlind" aria-pressed={blind} onClick={act(() => setBlind((b) => !b))}><Icon n="tag" />{blind ? "Show names" : "Hide names"}</button>
+              <button id="btnGround" onClick={act(() => { setRunning(false); setShowGround(true); })}><Icon n="breath" />Grounding break</button>
+              <button className="not-small" onClick={act(() => setDialog("keys"))}><Icon n="keys" />Keyboard shortcuts</button>
+              {!saveProblem && <p className="b-saved">Saved {saveState}</p>}
+            </>
+          )}
         </div>
-      </div>
+      )}
+
+      {client && (
+        <div className="b-pop b-exit">
+          <button id="clientNames" aria-pressed={blind} onClick={() => setBlind((b) => !b)}><Icon n="tag" />{blind ? "Show names" : "Hide names"}</button>
+          <button id="clientExit" onClick={() => setClient(false)}><Icon n="x" />Exit client view</button>
+        </div>
+      )}
+
+      {dialog && (
+        <div className="overlay on" onClick={(e) => { if (e.target === e.currentTarget) setDialog(null); }}>
+          <div className="b-dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+            {dialog === "end" ? (
+              <>
+                <h2 id="dlgTitle">End this session?</h2>
+                <p>The timer stops and your summary opens. You can still come back to the board.</p>
+                <div className="b-two">
+                  <button className="line" autoFocus onClick={() => setDialog(null)}>Keep going</button>
+                  <Link className="b-btn primary" id="endConfirm" href={`/summary?id=${roomId}`} onClick={() => { void endRoomInCloud(roomId, secs); }}>End session</Link>
+                </div>
+              </>
+            ) : (
+              <>
+                <h2 id="dlgTitle">Keyboard shortcuts</h2>
+                <dl>
+                  {SHORTCUTS.map(([k, t]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{t}</dd></div>)}
+                </dl>
+                <button className="line" autoFocus onClick={() => setDialog(null)}>Close</button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {showGround && (
         <div className="overlay on" id="ground" role="dialog" aria-label="Grounding break">
           <div className="breath">
-            <small style={{ fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--accent)" }}>Pause · grounding</small>
-            <h2 className="serif" style={{ fontSize: 28, marginTop: 6 }}>Take a breath together</h2>
+            <h2 className="serif" style={{ fontSize: 28 }}>Take a breath together</h2>
             <div className="bcircle">{breathWord}</div>
-            <p style={{ color: "var(--muted)" }}>Session timer is paused. Return when you’re ready — the board will wait.</p>
-            <div className="row">
-              <button onClick={() => { setShowGround(false); setRunning(false); toast("2-min break started — timer paused"); }}>2-min break timer</button>
-              <button className="primary" onClick={() => { setShowGround(false); setRunning(false); }}>Back to the board</button>
-            </div>
+            <p style={{ color: "var(--muted)" }}>The timer on your screen is paused. Return when you’re ready. The board will wait.</p>
+            <button className="primary" onClick={() => setShowGround(false)}>Back to the board</button>
           </div>
         </div>
       )}
