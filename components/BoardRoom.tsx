@@ -26,6 +26,11 @@ const TOKEN_DEFS: { kind: RepKind; c: string; label: string }[] = [
   { kind: "neutral", c: "#1F1F1F", label: "Triangle" },
   { kind: "object", c: "#D93A2B", label: "Diamond" },
 ];
+const LINE_DEF: { kind: RepKind; c: string; label: string } = {
+  kind: "line",
+  c: "#2B2620",
+  label: "Line",
+};
 
 type Drag =
   | { mode: "move"; id: number; dx: number; dy: number; sx: number; sy: number }
@@ -386,7 +391,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   /* ---------- Rep Box ---------- */
   const addReps = (kind: RepKind, color: string, x: number, y: number, count: number) => {
     pushHist();
-    const names: Record<RepKind, string> = { person: "Circle", child: "Square", neutral: "Triangle", object: "Diamond" };
+    const names: Record<RepKind, string> = { person: "Circle", child: "Square", neutral: "Triangle", object: "Diamond", line: "Line" };
     let last: Rep | null = null;
     const list = [...repsRef.current];
     for (let i = 0; i < count; i++) {
@@ -627,6 +632,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
               </div>
               {!boxMin && (
                 <div className="repbox-body" id="repBoxBody">
+                  <small className="repbox-group">Objects</small>
                   {TOKEN_DEFS.map((t) => (
                     <button
                       key={t.kind}
@@ -643,7 +649,23 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
                       <span>{t.label}</span>
                     </button>
                   ))}
-                  <small>Drag onto board · or click (reps replenish)</small>
+                  <button
+                    data-add={LINE_DEF.kind}
+                    data-c={LINE_DEF.c}
+                    draggable
+                    style={{ gridColumn: "1 / -1", flexDirection: "row", justifyContent: "center", gap: 8 }}
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData("text/plain", JSON.stringify({ kind: LINE_DEF.kind, c: LINE_DEF.c }));
+                      e.dataTransfer.effectAllowed = "copy";
+                    }}
+                    onClick={() => addReps(LINE_DEF.kind, LINE_DEF.c, 35 + Math.random() * 25, 35 + Math.random() * 25, dupCount)}
+                  >
+                    <span style={{ width: 52, height: 16, flex: "none" }}>
+                      <TokenSvg kind={LINE_DEF.kind} color={LINE_DEF.c} />
+                    </span>
+                    <span>{LINE_DEF.label}</span>
+                  </button>
+                  <small>Click to add · drag onto board</small>
                 </div>
               )}
             </div>
@@ -674,12 +696,25 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
                 >
                   <span className="rot" data-rot={r.id} title="Drag or click to turn">⟳</span>
                   <span className="rsz" data-rsz={r.id} title="Drag to resize" />
-                  <span
-                    className={`fig${r.kind === "child" ? " k-square" : ""}`}
-                    style={{ width: (52 * r.size) / 100, height: (52 * r.size) / 100, transform: `rotate(${r.rot}deg)` }}
-                  >
-                    <TokenSvg kind={r.kind} color={r.c} />
-                  </span>
+                  {r.kind === "line" ? (
+                    <span
+                      className="fig"
+                      style={{
+                        width: `${1.7 * r.size}px`,
+                        height: 6,
+                        borderRadius: 999,
+                        background: r.c,
+                        transform: `rotate(${r.rot}deg)`,
+                      }}
+                    />
+                  ) : (
+                    <span
+                      className={`fig${r.kind === "child" ? " k-square" : ""}`}
+                      style={{ width: (52 * r.size) / 100, height: (52 * r.size) / 100, transform: `rotate(${r.rot}deg)` }}
+                    >
+                      <TokenSvg kind={r.kind} color={r.c} />
+                    </span>
+                  )}
                   {editingId === r.id ? (
                     <input
                       className="lbl-edit"

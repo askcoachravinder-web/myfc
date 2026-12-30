@@ -78,6 +78,7 @@ small{color:var(--muted)}
 .repbox-body button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;font-size:11px;font-weight:600;cursor:grab}
 .repbox-body button:active{cursor:grabbing}
 .repbox-body small{grid-column:1/-1;text-align:center}
+.repbox-body .repbox-group{text-align:left;font-weight:700;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .rep .rsz{position:absolute;right:-12px;bottom:22px;width:14px;height:14px;background:#2470C9;border:2px solid #fff;border-radius:3px;display:none;z-index:6;cursor:nwse-resize;box-shadow:0 1px 4px rgba(0,0,0,.3);transition:opacity .35s ease}
 .rep.sel .rsz{display:block}
 .board.panning{cursor:grabbing!important}

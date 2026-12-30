@@ -1,4 +1,4 @@
-export type RepKind = "person" | "child" | "neutral" | "object";
+export type RepKind = "person" | "child" | "neutral" | "object" | "line";
 
 export interface Rep {
   id: number;

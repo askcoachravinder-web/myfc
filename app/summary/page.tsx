@@ -150,22 +150,39 @@ function SummaryInner() {
           <h2 className="serif" style={{ fontSize: 34, margin: "6px 0" }}>“{intention}”</h2>
           <p style={{ color: "var(--muted)" }}>Session: {title}</p>
           <div className="miniboard" style={{ minHeight: 280 }} aria-label="Final constellation board">
-            {reps.map((r) => (
-              <div
-                key={r.id}
-                title={r.label}
-                style={{
-                  position: "absolute",
-                  left: `${r.x}%`,
-                  top: `${r.y}%`,
-                  transform: `translate(-50%,-50%) rotate(${r.rot}deg)`,
-                  width: Math.round((52 * r.size) / 100),
-                  height: Math.round((52 * r.size) / 100),
-                }}
-              >
-                <TokenSvg kind={r.kind} color={r.c} />
-              </div>
-            ))}
+            {reps.map((r) =>
+              r.kind === "line" ? (
+                <div
+                  key={r.id}
+                  title={r.label}
+                  style={{
+                    position: "absolute",
+                    left: `${r.x}%`,
+                    top: `${r.y}%`,
+                    transform: `translate(-50%,-50%) rotate(${r.rot}deg)`,
+                    width: Math.round(1.7 * r.size),
+                    height: 5,
+                    borderRadius: 999,
+                    background: r.c,
+                  }}
+                />
+              ) : (
+                <div
+                  key={r.id}
+                  title={r.label}
+                  style={{
+                    position: "absolute",
+                    left: `${r.x}%`,
+                    top: `${r.y}%`,
+                    transform: `translate(-50%,-50%) rotate(${r.rot}deg)`,
+                    width: Math.round((52 * r.size) / 100),
+                    height: Math.round((52 * r.size) / 100),
+                  }}
+                >
+                  <TokenSvg kind={r.kind} color={r.c} />
+                </div>
+              )
+            )}
           </div>
           <h3 className="serif" style={{ marginTop: 18 }}>Closing words from your facilitator</h3>
           <p>“Notice how your place didn’t move as far as you expected — it was Mum who turned. Carry that image with you this week, and we’ll look again at what has settled.”</p>
