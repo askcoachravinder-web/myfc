@@ -150,7 +150,6 @@ function SummaryInner() {
           <h2 className="serif" style={{ fontSize: 34, margin: "6px 0" }}>“{intention}”</h2>
           <p style={{ color: "var(--muted)" }}>Session: {title}</p>
           <div className="miniboard" style={{ minHeight: 280 }} aria-label="Final constellation board">
-            <div className="boardtext" style={{ left: "36%", bottom: "9%" }}>where I belong</div>
             {reps.map((r) => (
               <div
                 key={r.id}

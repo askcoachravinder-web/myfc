@@ -661,9 +661,6 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
               onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }}
               onDrop={onBoardDrop}
             >
-              <div className="boardtext" style={{ left: "36%", bottom: "9%" }}>where I belong</div>
-              <div className="arrow" style={{ left: "30%", top: "74%", width: "30%", transform: "rotate(-8deg)" }} />
-
               {reps.map((r) => (
                 <div
                   key={r.id}
