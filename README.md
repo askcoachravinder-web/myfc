@@ -15,7 +15,8 @@ Hosting/data plan: Workers edge + Neon Postgres Singapore (database phase).
 npm install
 npm run dev          # local Next dev server
 npm run preview      # OpenNext build + local Workers preview
-npm run deploy       # OpenNext build + deploy to Cloudflare (wrangler)
+npm run deploy       # OpenNext build + deploy to Cloudflare, keeping recent versions' files
+npm run deploy:built # deploy the build already in .open-next (use these, not `opennextjs-cloudflare deploy`)
 ```
 
 ## App structure

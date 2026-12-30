@@ -208,13 +208,17 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     return () => clearTimeout(t);
   }, [loaded, roomId, reps, snaps, moves, sessNotes, skin, toast]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const flush = () => {
       pendingSave.current?.();
       pendingSave.current = null;
-    },
-    [roomId]
-  );
+    };
+    window.addEventListener("pagehide", flush); // reload or closed tab
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush(); // moving to another page of the app
+    };
+  }, [roomId]);
 
   /* ---------- session timer ---------- */
   useEffect(() => {
