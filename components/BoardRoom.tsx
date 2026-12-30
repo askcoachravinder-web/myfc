@@ -119,6 +119,14 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   const histRef = useRef<string[]>([]);
   const futureRef = useRef<string[]>([]);
   const dragRef = useRef<Drag | null>(null);
+  /** The board as it was when a finger or the mouse went down: one undo step, only if it changes. */
+  const beforeRef = useRef<string | null>(null);
+  /** Fingers on the board, and the two-finger gesture they started. */
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d: number; mx: number; my: number; x: number; y: number; z: number } | null>(null);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** A menu opened by a long press sits under the finger: ignore it until the finger has lifted. */
+  const menuLockedUntil = useRef(0);
   const lastTapRef = useRef({ id: 0, t: 0 });
   const boardRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLElement>(null);
@@ -383,7 +391,33 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     el.style.top = `${best.y}px`;
   });
 
-  const setZoom = (v: number) => setZoomVal(Math.max(40, Math.min(220, Math.round(v))));
+  /** Move and zoom the board, always leaving a good part of it on screen. */
+  const setView = (x: number, y: number, zoom: number) => {
+    const z = Math.max(40, Math.min(300, zoom));
+    const b = boardRef.current;
+    const lim = (size: number) => (size * (z / 100 + 1)) / 2 - 0.4 * size * Math.min(1, z / 100);
+    const keep = (v: number, size: number) => Math.max(-lim(size), Math.min(lim(size), v));
+    setPanX(b ? keep(x, b.offsetWidth) : x);
+    setPanY(b ? keep(y, b.offsetHeight) : y);
+    setZoomVal(z);
+  };
+  const setZoom = (v: number) => {
+    const z = Math.max(40, Math.min(300, Math.round(v)));
+    setView((panX * z) / zoomVal, (panY * z) / zoomVal, z); // keep the middle of the screen in place
+  };
+  const moved = panX !== 0 || panY !== 0 || zoomVal !== 100;
+
+  // Tell the browser that swipes here are not page scrolls. Without this, phones ignore
+  // the first tap after a drag or a drawing (for example on Done).
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const stop = (e: TouchEvent) => {
+      if (!(e.target as Element).closest?.(".b-menu")) e.preventDefault();
+    };
+    stage.addEventListener("touchmove", stop, { passive: false });
+    return () => stage.removeEventListener("touchmove", stop);
+  }, []);
 
   /* ---------- Group / Ungroup (Ctrl+click multi-select, then Group) ---------- */
   const groupAction = useCallback(() => {
@@ -479,7 +513,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     const board = boardRef.current;
     if (!board) return;
     // Palette / context menu live inside the board: never deselect from them.
-    if ((e.target as Element).closest?.(".b-pop")) return;
+    if ((e.target as Element).closest?.(".b-pop, .b-mode, .b-zoom, .b-fit")) return;
     if ((e.target as Element).closest?.(".lbl-edit")) return;
     setCtx(null);
     // The board keeps focus where it was; finish naming so keys act on the board again.
@@ -504,7 +538,8 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     }
     if (!picking) setGroupSel([]);
     if (!id) {
-      if (panMode) {
+      // By touch, a finger on empty board always moves it, like a map. A tap still deselects.
+      if (panMode || (e.pointerType === "touch" && !picking)) {
         dragRef.current = { mode: "pan", sx: e.clientX, sy: e.clientY, px: panX, py: panY };
         board.setPointerCapture(e.pointerId);
         e.preventDefault();
@@ -516,9 +551,9 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
       return;
     }
     setSel(id);
-    pushHist();
     const r = repsRef.current.find((x) => x.id === id);
     if (!r) return;
+    beforeRef.current = JSON.stringify(repsRef.current);
     if ((e.target as Element).closest?.("[data-rsz]")) {
       dragRef.current = { mode: "resize", id, sx: e.clientX, sy: e.clientY, start: r.size };
     } else if ((e.target as Element).closest?.("[data-rot]")) {
@@ -530,9 +565,73 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
           .filter((x) => x.id === id || (r.gid && x.gid === r.gid))
           .map((x) => ({ id: x.id, x: x.x, y: x.y })),
       };
+      if (e.pointerType === "touch") {
+        const { clientX, clientY } = e;
+        endHold();
+        holdTimer.current = setTimeout(() => {
+          cancelDrag();
+          menuLockedUntil.current = Infinity;
+          openCtx(clientX, clientY);
+        }, 550);
+      }
     }
     board.setPointerCapture(e.pointerId);
     e.preventDefault();
+  };
+
+  const endHold = () => {
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+  };
+
+  /** Drop the gesture in progress and put everything back as it was. */
+  const cancelDrag = () => {
+    endHold();
+    const mode = dragRef.current?.mode;
+    dragRef.current = null;
+    if (beforeRef.current && mode && mode !== "pan" && mode !== "draw") applyReps(JSON.parse(beforeRef.current) as Rep[]);
+    beforeRef.current = null;
+    setDrawPts([]);
+  };
+
+  /* ---------- two fingers: zoom and move the board ---------- */
+  const two = () => {
+    const [a, b] = [...fingers.current.values()];
+    const st = stageRef.current!.getBoundingClientRect();
+    return {
+      d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)),
+      mx: (a.x + b.x) / 2 - st.left - st.width / 2,
+      my: (a.y + b.y) / 2 - st.top - st.height / 2,
+    };
+  };
+  const onTouchDown = (e: React.PointerEvent) => {
+    if (e.pointerType !== "touch" || (e.target as Element).closest?.(".b-menu, .b-pal, .b-mode, .b-zoom, .lbl-edit")) return;
+    if (e.isPrimary) fingers.current.clear(); // a finger whose lift was missed
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.current.size < 2) return;
+    e.stopPropagation();
+    if (fingers.current.size > 2) return;
+    cancelDrag();
+    pinch.current = { ...two(), x: panX, y: panY, z: zoomVal };
+  };
+  const onTouchMove = (e: React.PointerEvent) => {
+    if (!fingers.current.has(e.pointerId)) return;
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const s = pinch.current;
+    if (!s) return;
+    e.stopPropagation();
+    if (fingers.current.size < 2) return;
+    const n = two();
+    const z = Math.max(40, Math.min(300, (s.z * n.d) / s.d));
+    // The point between the fingers stays between the fingers.
+    setView(n.mx - ((s.mx - s.x) * z) / s.z, n.my - ((s.my - s.y) * z) / s.z, z);
+  };
+  const onTouchEnd = (e: React.PointerEvent) => {
+    fingers.current.delete(e.pointerId);
+    if (menuLockedUntil.current === Infinity) menuLockedUntil.current = Date.now() + 350;
+    if (!pinch.current) return;
+    e.stopPropagation();
+    if (!fingers.current.size) pinch.current = null;
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -540,8 +639,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     const board = boardRef.current;
     if (!drag || !board) return;
     if (drag.mode === "pan") {
-      setPanX(drag.px + (e.clientX - drag.sx));
-      setPanY(drag.py + (e.clientY - drag.sy));
+      if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) >= 6) setView(drag.px + (e.clientX - drag.sx), drag.py + (e.clientY - drag.sy), zoomVal);
       return;
     }
     if (drag.mode === "draw") {
@@ -554,6 +652,11 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     }
     const r = repsRef.current.find((x) => x.id === drag.id);
     if (!r) return;
+    if (holdTimer.current && drag.mode === "move") {
+      // A resting finger trembles a little; that is still a long press or a tap.
+      if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6) return;
+      endHold();
+    }
     const b = board.getBoundingClientRect();
     if (drag.mode === "move") {
       // Clamp the shared offset, not each rep, so a group keeps its shape at the edges.
@@ -582,11 +685,15 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   };
 
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    endHold();
     const drag = dragRef.current;
     if (!drag) return;
     if (drag.mode === "pan") {
       // A tap (not a pan drag) on empty board also deselects.
-      if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6) setSel(0);
+      if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6) {
+        setSel(0);
+        setPanel((p) => (p === "notes" ? p : null));
+      }
       dragRef.current = null;
       return;
     }
@@ -601,29 +708,38 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     const now = Date.now();
     const isDbl = small && lastTapRef.current.id === id && now - lastTapRef.current.t < 400;
     lastTapRef.current = small ? { id, t: now } : { id: 0, t: 0 };
-    setMoves((m) => m + 1);
-    setSaveState("just now");
+    if (beforeRef.current && beforeRef.current !== JSON.stringify(repsRef.current)) {
+      histRef.current.push(beforeRef.current);
+      if (histRef.current.length > 60) histRef.current.shift();
+      futureRef.current = [];
+      setMoves((m) => m + 1);
+    }
+    beforeRef.current = null;
     dragRef.current = null;
+    setDrawPts([]); // re-render, so the toolbar comes back
     if (isDbl) openLabelEditor(id);
   };
 
-  const onPointerCancel = () => {
-    dragRef.current = null;
-    setDrawPts([]);
-  };
+  const onPointerCancel = () => cancelDrag();
 
   const onContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
     if ((e.target as Element).closest?.(".b-pop") || !boardRef.current) return;
     const id = repIdAt(e, boardRef.current);
     if (!id) return;
     e.preventDefault();
-    if (e.ctrlKey || clientRef.current) return; // Mac Ctrl+click is multi-select here
+    if (e.ctrlKey) return; // Mac Ctrl+click is multi-select here
     setSel(id);
+    if (fingers.current.size) menuLockedUntil.current = Infinity; // Android long press
+    openCtx(e.clientX, e.clientY);
+  };
+
+  const openCtx = (clientX: number, clientY: number) => {
+    if (clientRef.current) return;
     const b = stageRef.current?.getBoundingClientRect();
     if (!b) return;
     setCtx({
-      x: Math.max(4, Math.min(e.clientX - b.left, b.width - 250)),
-      y: Math.max(4, Math.min(e.clientY - b.top, b.height - 270)),
+      x: Math.max(4, Math.min(clientX - b.left, b.width - 252)),
+      y: Math.max(4, Math.min(clientY - b.top, b.height - 260)),
     });
   };
 
@@ -648,12 +764,33 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     toast(`${count > 1 ? count + " pieces" : last?.label} added — drag to place`);
   };
 
-  /** Add one Tools-menu item near the middle of the board and select it. */
+  /** The emptiest place on the part of the board now on screen, so nothing lands on a piece. */
+  const freeSpot = () => {
+    const b = boardRef.current?.getBoundingClientRect();
+    const s = stageRef.current?.getBoundingClientRect();
+    if (!b || !s) return { x: 50, y: 50 };
+    const part = (lo: number, hi: number, from: number, size: number) => [
+      Math.max(12, ((lo - from) / size) * 100), Math.min(88, ((hi - from) / size) * 100),
+    ];
+    const [x0, x1] = part(s.left, s.right, b.left, b.width);
+    const [y0, y1] = part(s.top, s.bottom, b.top, b.height);
+    let best = { x: 50, y: 50, room: -Infinity };
+    for (let i = 1; i < 8; i++) for (let j = 1; j < 8; j++) {
+      const x = x0 + ((x1 - x0) * i) / 8;
+      const y = y0 + ((y1 - y0) * j) / 8;
+      const gap = Math.min(400, ...repsRef.current.map((r) => Math.hypot(((r.x - x) * b.width) / 100, ((r.y - y) * b.height) / 100)));
+      const middle = Math.hypot(i - 4, j - 4) * 14; // near the middle when there is room
+      if (gap - middle > best.room) best = { x, y, room: gap - middle };
+    }
+    return { x: best.x, y: best.y };
+  };
+
+  /** Add one Tools-menu item in a free spot and return it. */
   const addItem = (part: Pick<Rep, "kind" | "label"> & Partial<Rep>) => {
     pushHist();
     const n: Rep = {
       id: ++seqRef.current, c: skin === "slate" ? "#FFFDF8" : INK,
-      x: 42 + Math.random() * 16, y: 42 + Math.random() * 16, rot: 0, size: 100, notes: "", ...part,
+      ...freeSpot(), rot: 0, size: 100, notes: "", ...part,
     };
     applyReps([...repsRef.current, n]);
     setMoves((m) => m + 1);
@@ -720,6 +857,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
 
   const toolAction = (t: string) => {
     setMenu(null);
+    setPanel((p) => (p === "add" ? null : p));
     setPicking(false);
     setTool(null);
     setToastMsg(""); // never leave an old message over the drawing or group bar
@@ -741,7 +879,8 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
       setSel(addItem({ kind: "arrow", label: "Arrow" }).id);
       toast("Arrow added — drag to place it, or its round handle to turn");
     } else if (t === "line") {
-      addReps("line", INK, 42 + Math.random() * 16, 42 + Math.random() * 16, 1);
+      const at = freeSpot();
+      addReps("line", skin === "slate" ? "#FFFDF8" : INK, at.x, at.y, 1);
     } else if (t === "image") fileRef.current?.click();
     else if (t === "pen" || t === "brush") {
       setSel(0);
@@ -835,9 +974,9 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   const zoomControls = (
     <>
       <button onClick={() => setZoom(zoomVal - 10)} aria-label="Zoom out"><Icon n="minus" /></button>
-      <span id="zoomLabel">{zoomVal}%</span>
+      <span id="zoomLabel">{Math.round(zoomVal)}%</span>
       <button onClick={() => setZoom(zoomVal + 10)} aria-label="Zoom in"><Icon n="plus" /></button>
-      <button onClick={() => { setPanX(0); setPanY(0); setZoom(100); }} title="Fit board" aria-label="Fit board"><Icon n="fit" /></button>
+      <button onClick={() => setView(0, 0, 100)} title="Fit board" aria-label="Fit board"><Icon n="fit" /></button>
     </>
   );
 
@@ -853,7 +992,8 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
         e.dataTransfer.effectAllowed = "copy";
       }}
       onClick={() => {
-        addReps(t.kind, t.c, 32 + Math.random() * 25, 32 + Math.random() * 25, dupCount);
+        const at = freeSpot();
+        addReps(t.kind, t.c, at.x, at.y, dupCount);
         if (panel === "add") setPanel(null);
       }}
     >
@@ -910,6 +1050,18 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     ))
   );
 
+  const emojiGrid = (
+    <div className="emoji-grid" role="group" aria-label="Choose an emoji">
+      {EMOJIS.map((m) => (
+        <button key={m.n} title={m.n} aria-label={m.n} onClick={act(() => {
+            setPanel((p) => (p === "add" ? null : p));
+          setSel(addItem({ kind: "emoji", label: m.n, glyph: m.g }).id);
+          toast(`${m.n} added — drag to place`);
+        })}>{m.g}</button>
+      ))}
+    </div>
+  );
+
   const menuButton = (m: Menu) => ({
     "aria-haspopup": "true" as const,
     "aria-expanded": menu === m,
@@ -956,7 +1108,18 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
         </nav>
       )}
 
-      <main className="b-stage" ref={stageRef}>
+      <main
+        className={`b-stage ${skin}`}
+        ref={stageRef}
+        onPointerDownCapture={onTouchDown}
+        onPointerMoveCapture={onTouchMove}
+        onPointerUpCapture={onTouchEnd}
+        onPointerCancelCapture={onTouchEnd}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
+      >
         <input
           ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden aria-label="Choose a picture"
           onChange={(e) => { void onPickImage(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }}
@@ -986,10 +1149,6 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
           ref={boardRef}
           style={{ transform: `translate(${panX}px,${panY}px) scale(${zoomVal / 100})` }}
           aria-label="Constellation board. Drag pieces to move them."
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerCancel}
           onContextMenu={onContextMenu}
           onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }}
           onDrop={onBoardDrop}
@@ -1093,7 +1252,8 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
         )}
 
         {ctx && !client && (
-          <div className="b-pop b-menu" id="ctxMenu" style={{ left: ctx.x, top: ctx.y }} role="menu" aria-label="Piece actions">
+          <div className="b-pop b-menu" id="ctxMenu" style={{ left: ctx.x, top: ctx.y }} role="menu" aria-label="Piece actions"
+            onClickCapture={(e) => { if (Date.now() < menuLockedUntil.current) e.stopPropagation(); }}>
             <button data-act="front" onClick={() => { setCtx(null); bringFront(sel); }}>Bring to front</button>
             <button data-act="back" onClick={() => { setCtx(null); sendBack(sel); }}>Send to back <kbd>Ctrl+B</kbd></button>
             <button data-act="viewas" onClick={() => { setCtx(null); setPanel("piece"); }}>What they can see</button>
@@ -1103,6 +1263,9 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
           </div>
         )}
 
+        {moved && (
+          <button className="b-fit" id="btnFit" onClick={() => setView(0, 0, 100)}><Icon n="fit" />{Math.round(zoomVal)}% · Fit</button>
+        )}
         {!client && <div className="b-zoom" role="group" aria-label="Zoom">{zoomControls}</div>}
       </main>
 
@@ -1110,7 +1273,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
 
       {!client && (
         <nav className="b-dock" aria-label="Board controls">
-          <button id="dockAdd" onClick={() => { setSel(0); setPanel(panel === "add" ? null : "add"); }}><Icon n="plus" />Add</button>
+          <button id="dockAdd" onClick={() => { setSel(0); setMenu(null); setPanel(panel === "add" ? null : "add"); }}><Icon n="plus" />Add</button>
           <button onClick={undo}><Icon n="undo" />Undo</button>
           <button id="dockSnap" onClick={takeSnap}><Icon n="camera" />Snapshot</button>
           <button id="dockNotes" onClick={() => setPanel(panel === "notes" ? null : "notes")}><Icon n="note" />Notes</button>
@@ -1132,7 +1295,18 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
             <button className="shut" aria-label="Close panel" onClick={() => setPanel(null)}><Icon n="x" /></button>
           </div>
           <div className="b-body">
-            {panel === "add" && <div className="b-pieces">{pieceButtons}</div>}
+            {panel === "add" && (
+              <div className="b-pieces">
+                {pieceButtons}
+                <button data-tool="line" onClick={() => toolAction("line")}><span className="piece"><TokenSvg kind="line" color={INK} /></span>Line</button>
+                <button data-tool="arrow" onClick={() => toolAction("arrow")}><Icon n="arrow" />Arrow</button>
+                <button data-tool="text" onClick={() => toolAction("text")}><Icon n="text" />Text</button>
+                <button data-tool="emoji" aria-expanded={sub === "emoji"} onClick={() => setSub(sub === "emoji" ? null : "emoji")}><Icon n="face" />Emoji</button>
+                <button data-tool="image" onClick={() => toolAction("image")}><Icon n="picture" />Picture</button>
+                <button data-tool="pen" onClick={() => toolAction("pen")}><Icon n="pen" />Draw</button>
+              </div>
+            )}
+            {panel === "add" && sub === "emoji" && emojiGrid}
             {panel === "snaps" && <div className="b-snaps">{snapList}</div>}
             {panel === "notes" && (
               <>
@@ -1208,22 +1382,13 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
                 </div>
               )}
               <button data-tool="emoji" aria-expanded={sub === "emoji"} onClick={() => setSub(sub === "emoji" ? null : "emoji")}><Icon n="face" />Emoji</button>
-              {sub === "emoji" && (
-                <div className="emoji-grid" role="group" aria-label="Choose an emoji">
-                  {EMOJIS.map((m) => (
-                    <button key={m.n} title={m.n} aria-label={m.n} onClick={act(() => {
-                      setSel(addItem({ kind: "emoji", label: m.n, glyph: m.g }).id);
-                      toast(`${m.n} added — drag to place`);
-                    })}>{m.g}</button>
-                  ))}
-                </div>
-              )}
+              {sub === "emoji" && emojiGrid}
               <button data-tool="image" onClick={() => toolAction("image")}><Icon n="picture" />Picture</button>
               <button data-tool="pen" onClick={() => toolAction("pen")}><Icon n="pen" />Pen and brush</button>
               <hr />
               <button data-tool="group" onClick={() => toolAction("group")}><Icon n="group" />Group pieces</button>
               {selRep?.gid && <button data-tool="ungroup" onClick={() => toolAction("ungroup")}><Icon n="ungroup" />Ungroup</button>}
-              <button data-tool="hand" aria-pressed={panMode} onClick={() => toolAction("hand")}><Icon n="move" />{panMode ? "Stop moving the board" : "Move the board"}</button>
+              <button className="not-small" data-tool="hand" aria-pressed={panMode} onClick={() => toolAction("hand")}><Icon n="move" />{panMode ? "Stop moving the board" : "Move the board"}</button>
               <button data-tool="background" onClick={() => toolAction("background")}><Icon n="drop" />Board background</button>
               <hr />
               <div className="b-row" role="group" aria-label="Pieces added per tap">
