@@ -61,3 +61,20 @@ export async function PUT(request: Request, { params }: Ctx) {
   if (!row) return NextResponse.json({ error: "not_found" }, { status: 404 });
   return NextResponse.json({ updatedAt: row.updatedAt.toISOString(), boardVersion: row.boardVersion });
 }
+
+/** DELETE /api/rooms/[id] — delete one owned session (snapshots/notes cascade). */
+export async function DELETE(_request: Request, { params }: Ctx) {
+  if (!isDbConfigured()) return unconfigured();
+  const userId = await getSessionUserId();
+  if (!userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+
+  const { id } = await params;
+  const db = getDb();
+  const [row] = await db
+    .delete(schema.sessions)
+    .where(and(eq(schema.sessions.id, id), eq(schema.sessions.userId, userId)))
+    .returning({ id: schema.sessions.id });
+
+  if (!row) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  return NextResponse.json({ deleted: true });
+}

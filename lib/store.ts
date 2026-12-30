@@ -142,6 +142,31 @@ export async function createRoomInCloud(
   }
 }
 
+/** Remove a room from this browser (index + saved state) and cancel pending sync. */
+export function deleteRoomLocal(id: string) {
+  const t = cloudTimers.get(id);
+  if (t) {
+    clearTimeout(t);
+    cloudTimers.delete(id);
+  }
+  try {
+    localStorage.removeItem(roomKey(id));
+  } catch {
+    // storage unavailable — index removal below still applies where possible
+  }
+  saveRoomIndex(listRooms().filter((r) => r.id !== id));
+}
+
+export async function deleteRoomFromCloud(id: string): Promise<boolean> {
+  if (!isCloudRoomId(id)) return false;
+  try {
+    const res = await fetch(`/api/rooms/${id}`, { method: "DELETE" });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function loadRoomFromCloud(
   id: string
 ): Promise<{ data: RoomData; updatedAt: string } | null> {

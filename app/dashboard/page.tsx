@@ -7,7 +7,10 @@ import {
   createRoom,
   createRoomInCloud,
   defaultReps,
+  deleteRoomFromCloud,
+  deleteRoomLocal,
   fetchCloudRooms,
+  isCloudRoomId,
   listRooms,
   saveRoom,
   saveRoomIndex,
@@ -77,6 +80,13 @@ export default function DashboardPage() {
     router.push(`/room?id=${room.id}`);
   };
 
+  const removeRoom = async (r: RoomIndex) => {
+    if (!window.confirm(`Delete room "${r.title}"? This can't be undone.`)) return;
+    if (isCloudRoomId(r.id)) await deleteRoomFromCloud(r.id);
+    deleteRoomLocal(r.id);
+    setRooms((prev) => prev.filter((x) => x.id !== r.id));
+  };
+
   return (
     <main className="pagewrap">
       <h1 className="serif" style={{ fontSize: 36 }}>Your rooms</h1>
@@ -133,6 +143,12 @@ export default function DashboardPage() {
                 <Link href={`/summary?id=${r.id}`}>
                   <button style={{ width: "100%" }}>Summary</button>
                 </Link>
+                <button
+                  style={{ width: "100%", color: "#B3261E" }}
+                  onClick={() => removeRoom(r)}
+                >
+                  Delete
+                </button>
               </div>
             </div>
           ))}
