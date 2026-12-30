@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { RepGlyph, fileToDataUrl, glyphSize, isGlyphKind, strokeAt, strokeStyle, toPath } from "@/components/RepGlyph";
+import { FIELD_GROUPS, FieldSvg, fieldDef, ringSize, type FieldDef } from "@/components/FieldSvg";
+import { RepGlyph, fileToDataUrl, glyphSize, isBoardSized, isGlyphKind, ringAt, strokeAt, strokeStyle, toPath } from "@/components/RepGlyph";
 import { TokenSvg } from "@/components/TokenSvg";
 import { Icon } from "@/components/Icon";
 import "./board.css";
@@ -41,7 +42,7 @@ const EMOJIS: { g: string; n: string }[] = [
   { g: "🕊️", n: "Dove" }, { g: "🌳", n: "Tree" }, { g: "🏠", n: "Home" },
 ];
 type Menu = "tools" | "more" | "phase";
-type Panel = "piece" | "notes" | "add" | "snaps";
+type Panel = "piece" | "notes" | "add" | "objects" | "snaps";
 /** Same condition as the small-screen layout in board.css. */
 const SMALL = "(max-width:700px),(max-height:500px)";
 const SHORTCUTS: [string, string][] = [
@@ -371,7 +372,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
       [cx - w / 2, top - g - h], [cx - w / 2, bottom + g],
       [f.right - st.left + g, cy - h / 2], [f.left - st.left - g - w, cy - h / 2],
     ]);
-    const blocks = [...stage.querySelectorAll(".rep .fig, .rep .lbl, .rep.sel .rot i, .b-zoom")].map((b) => {
+    const blocks = [...stage.querySelectorAll(".rep .fig, .rep .lbl, .rep-top .rot i, .b-zoom")].map((b) => {
       const q = b.getBoundingClientRect();
       return { l: q.left - st.left - 6, r: q.right - st.left + 6, t: q.top - st.top - 6, b: q.bottom - st.top + 6 };
     });
@@ -502,10 +503,11 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
 
   /** Id of the rep under the pointer (0 = empty board). */
   const repIdAt = (e: React.MouseEvent, board: HTMLElement): number => {
-    const el = (e.target as Element).closest?.(".rep") as HTMLElement | null;
+    const el = (e.target as Element).closest?.(".rep, .rep-top") as HTMLElement | null;
     if (el) return +(el.dataset.id ?? 0);
     const b = board.getBoundingClientRect();
-    return strokeAt(repsRef.current, e.clientX - b.left, e.clientY - b.top, b.width, b.height)?.id ?? 0;
+    const at = [repsRef.current, e.clientX - b.left, e.clientY - b.top, b.width, b.height] as const;
+    return (strokeAt(...at) ?? ringAt(...at))?.id ?? 0;
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -546,7 +548,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
       } else {
         // Tap/click on empty board: drop selection (palette hides with selRep).
         setSel(0);
-        setPanel((p) => (p === "notes" ? p : null));
+        setPanel((p) => (p === "notes" || (p === "objects" && !window.matchMedia(SMALL).matches) ? p : null));
       }
       return;
     }
@@ -692,7 +694,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
       // A tap (not a pan drag) on empty board also deselects.
       if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6) {
         setSel(0);
-        setPanel((p) => (p === "notes" ? p : null));
+        setPanel((p) => (p === "notes" || (p === "objects" && !window.matchMedia(SMALL).matches) ? p : null));
       }
       dragRef.current = null;
       return;
@@ -746,7 +748,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   /* ---------- Rep Box ---------- */
   const addReps = (kind: RepKind, color: string, x: number, y: number, count: number) => {
     pushHist();
-    const names: Record<RepKind, string> = { person: "Person", child: "Role", neutral: "Event", object: "Object", line: "Line", arrow: "Arrow", text: "Text", emoji: "Emoji", image: "Image", stroke: "" };
+    const names: Record<RepKind, string> = { person: "Person", child: "Role", neutral: "Event", object: "Object", line: "Line", arrow: "Arrow", text: "Text", emoji: "Emoji", image: "Image", stroke: "", field: "Object" };
     let last: Rep | null = null;
     const list = [...repsRef.current];
     for (let i = 0; i < count; i++) {
@@ -764,6 +766,17 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     toast(`${count > 1 ? count + " pieces" : last?.label} added — drag to place`);
   };
 
+  /** Board size once the open panel closes: the panel only borrows its space for a moment. */
+  const fullBoard = () => {
+    const b = boardRef.current;
+    const side = document.querySelector<HTMLElement>(".b-side");
+    const below = !!side && side.offsetWidth >= window.innerWidth;
+    return {
+      W: (b?.offsetWidth || 800) + (side && !below ? side.offsetWidth : 0),
+      H: (b?.offsetHeight || 600) + (side && below ? side.offsetHeight : 0),
+    };
+  };
+
   /** The emptiest place on the part of the board now on screen, so nothing lands on a piece. */
   const freeSpot = () => {
     const b = boardRef.current?.getBoundingClientRect();
@@ -774,15 +787,44 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     ];
     const [x0, x1] = part(s.left, s.right, b.left, b.width);
     const [y0, y1] = part(s.top, s.bottom, b.top, b.height);
+    const full = fullBoard();
+    const px = (full.W * zoomVal) / 10000; // px per 1% of the board
+    const py = (full.H * zoomVal) / 10000;
     let best = { x: 50, y: 50, room: -Infinity };
     for (let i = 1; i < 8; i++) for (let j = 1; j < 8; j++) {
       const x = x0 + ((x1 - x0) * i) / 8;
       const y = y0 + ((y1 - y0) * j) / 8;
-      const gap = Math.min(400, ...repsRef.current.map((r) => Math.hypot(((r.x - x) * b.width) / 100, ((r.y - y) * b.height) / 100)));
+      const gap = Math.min(400, ...repsRef.current.filter((r) => !ringSize(r)).map((r) => Math.hypot((r.x - x) * px, (r.y - y) * py)));
       const middle = Math.hypot(i - 4, j - 4) * 14; // near the middle when there is room
       if (gap - middle > best.room) best = { x, y, room: gap - middle };
     }
     return { x: best.x, y: best.y };
+  };
+
+  /** Add a field object: where it was dropped, or in a free spot. */
+  const addField = (d: FieldDef, at?: { x: number; y: number }) => {
+    pushHist();
+    let list = [...repsRef.current];
+    let last = 0;
+    for (let i = 0; i < dupCount; i++) {
+      const same = list.filter((r) => r.kind === "field" && fieldDef(r.glyph).id === d.id).length;
+      const ring = d.id === "circle";
+      const { W, H } = fullBoard();
+      const across = Math.min(d.w, 0.6 * Math.min(W, H));
+      const spot = at ?? (ring ? { x: 50, y: 50 } : freeSpot());
+      const n: Rep = {
+        id: ++seqRef.current, kind: "field", label: same ? `${d.label} ${same + 1}` : d.label, c: d.c,
+        x: Math.min(94, spot.x + (at || ring ? i * 4 : 0)), y: Math.min(92, spot.y + (at || ring ? i * 3 : 0)),
+        rot: 0, size: 100, notes: "",
+        glyph: ring ? `circle:${((across / W) * 100).toFixed(2)}:${((across / H) * 100).toFixed(2)}` : d.id,
+      };
+      list = ring ? [n, ...list] : [...list, n]; // the circle lies under everyone
+      applyReps(list);
+      last = n.id;
+    }
+    setSel(last);
+    setMoves((m) => m + 1);
+    toast(`${dupCount > 1 ? `${dupCount} × ${d.label}` : d.label} added — drag to place`);
   };
 
   /** Add one Tools-menu item in a free spot and return it. */
@@ -821,15 +863,13 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   const onBoardDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     try {
-      const d = JSON.parse(e.dataTransfer.getData("text/plain")) as { kind: RepKind; c: string };
+      const d = JSON.parse(e.dataTransfer.getData("text/plain")) as { kind: RepKind; c: string; field?: string };
       const b = boardRef.current?.getBoundingClientRect();
       if (!b) return;
-      addReps(
-        d.kind, d.c,
-        Math.max(4, Math.min(94, ((e.clientX - b.left) / b.width) * 100)),
-        Math.max(6, Math.min(92, ((e.clientY - b.top) / b.height) * 100)),
-        dupCount
-      );
+      const x = Math.max(4, Math.min(94, ((e.clientX - b.left) / b.width) * 100));
+      const y = Math.max(6, Math.min(92, ((e.clientY - b.top) / b.height) * 100));
+      if (d.field) addField(fieldDef(d.field), { x, y });
+      else addReps(d.kind, d.c, x, y, dupCount);
     } catch { /* foreign drag */ }
   };
 
@@ -838,7 +878,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     const me = selRep;
     if (!me) return [];
     return reps
-      .filter((o) => o.id !== me.id && o.kind !== "text" && o.kind !== "stroke")
+      .filter((o) => o.id !== me.id && o.kind !== "text" && !isBoardSized(o))
       .map((o) => {
         const dx = o.x - me.x;
         const dy = (o.y - me.y) * 1.55;
@@ -959,17 +999,46 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     const a = ((r.rot - 90) * Math.PI) / 180;
     const k = r.size / 200;
     const half =
-      r.kind === "stroke" ? `${((boardRef.current?.clientHeight ?? 0) * parseFloat(String(glyphSize(r).height))) / 200}px`
+      isBoardSized(r) ? `${((boardRef.current?.clientHeight ?? 0) * parseFloat(String(glyphSize(r).height))) / 200}px`
         : r.kind === "arrow" || r.kind === "line" ? "12px"
           : r.kind === "text" ? `${26 * k}px`
             : r.kind === "image" ? `${120 * k}px`
               : r.kind === "emoji" ? `${52 * k}px`
+              : r.kind === "field" ? `${fieldDef(r.glyph).h * k}px`
                 : `var(--piece) * ${k}`;
     // Facing down: go past the name so the two never overlap.
     const gap = Math.sin(a) > 0.55 && r.label && r.kind !== "text" ? 54 : 26;
     const at = (v: number) => `calc(50% + ${v.toFixed(4)} * (${half} + ${gap}px))`;
     return { left: at(Math.cos(a)), top: at(Math.sin(a)) };
   };
+
+  /** The drawn part of a piece, without its name. */
+  const figure = (r: Rep) =>
+    isGlyphKind(r) ? (
+    !(r.kind === "text" && editingId === r.id) && (
+      <span
+        className="fig"
+        style={{
+          ...(isBoardSized(r) ? { width: "100%", height: "100%" } : glyphSize(r)),
+          borderRadius: ringSize(r) ? "50%" : 6, transform: `rotate(${r.rot}deg)`,
+        }}
+      >
+        <RepGlyph r={r} />
+      </span>
+    )
+  ) : r.kind === "line" ? (
+    <span
+      className="fig"
+      style={{ width: `${1.7 * r.size}px`, height: 6, borderRadius: 999, background: r.c, transform: `rotate(${r.rot}deg)` }}
+    />
+  ) : (
+    <span
+      className="fig token"
+      style={{ width: `calc(var(--piece) * ${r.size / 100})`, height: `calc(var(--piece) * ${r.size / 100})`, transform: `rotate(${r.rot}deg)` }}
+    >
+      <TokenSvg kind={r.kind} color={r.c} />
+    </span>
+  );
 
   const zoomControls = (
     <>
@@ -1103,6 +1172,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
       {!client && (
         <nav className="b-rail" aria-label="Add a piece">
           {pieceButtons}
+          <button id="btnObjects" className={panel === "objects" ? "on" : ""} aria-pressed={panel === "objects"} title="People, nature, bonds and home" onClick={() => setPanel(panel === "objects" ? null : "objects")}><Icon n="things" />Objects</button>
           <hr />
           <button id="btnTools" title="Tools (Ctrl+E)" {...menuButton("tools")}><Icon n="tools" />Tools</button>
         </nav>
@@ -1156,46 +1226,16 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
           {reps.map((r) => (
             <div
               key={r.id}
-              className={`rep k-${r.kind}${r.id === sel ? " sel" : ""}${groupSel.includes(r.id) ? " picked" : ""}${selRep?.gid && r.gid === selRep.gid ? " mate" : ""}`}
+              className={`rep k-${r.kind}${ringSize(r) ? " ring" : ""}${r.id === sel ? " sel" : ""}${groupSel.includes(r.id) ? " picked" : ""}${selRep?.gid && r.gid === selRep.gid ? " mate" : ""}`}
               data-id={r.id}
-              style={{ left: `${r.x}%`, top: `${r.y}%`, ...(r.kind === "stroke" ? glyphSize(r) : null) }}
+              style={{ left: `${r.x}%`, top: `${r.y}%`, ...(isBoardSized(r) ? glyphSize(r) : null) }}
               tabIndex={0}
               role="button"
               aria-label={r.label || "Drawing"}
               onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setSel(r.id); } }}
               onClick={(e) => { if (!tool && !picking && !e.ctrlKey && !e.metaKey) setSel(r.id); }}
             >
-              {isGlyphKind(r) ? (
-                !(r.kind === "text" && editingId === r.id) && (
-                  <span
-                    className="fig"
-                    style={{
-                      ...(r.kind === "stroke" ? { width: "100%", height: "100%" } : glyphSize(r)),
-                      borderRadius: 6, transform: `rotate(${r.rot}deg)`,
-                    }}
-                  >
-                    <RepGlyph r={r} />
-                  </span>
-                )
-              ) : r.kind === "line" ? (
-                <span
-                  className="fig"
-                  style={{ width: `${1.7 * r.size}px`, height: 6, borderRadius: 999, background: r.c, transform: `rotate(${r.rot}deg)` }}
-                />
-              ) : (
-                <span
-                  className="fig token"
-                  style={{ width: `calc(var(--piece) * ${r.size / 100})`, height: `calc(var(--piece) * ${r.size / 100})`, transform: `rotate(${r.rot}deg)` }}
-                >
-                  <TokenSvg kind={r.kind} color={r.c} />
-                </span>
-              )}
-              {r.id === sel && !picking && (
-                <>
-                  <span className="rot" data-rot={r.id} title="Drag to turn" style={handleAt(r)}><i /></span>
-                  {!client && <span className="rsz" data-rsz={r.id} title="Drag to resize"><i /></span>}
-                </>
-              )}
+              {figure(r)}
               {editingId === r.id ? (
                 <input
                   className="lbl-edit"
@@ -1218,6 +1258,15 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
               )}
             </div>
           ))}
+
+          {/* Handles sit above every piece, so no neighbour or name can cover them. */}
+          {selRep && !picking && (
+            <div className="rep-top" data-id={selRep.id} style={{ left: `${selRep.x}%`, top: `${selRep.y}%`, ...(isBoardSized(selRep) ? glyphSize(selRep) : null) }}>
+              <span className="ghost" aria-hidden="true">{figure(selRep)}</span>
+              <span className="rot" data-rot={selRep.id} title="Drag to turn" style={handleAt(selRep)}><i /></span>
+              {!client && <span className="rsz" data-rsz={selRep.id} title="Drag to resize"><i /></span>}
+            </div>
+          )}
 
           {drawPts.length > 1 && tool && (
             <svg className="drawlayer" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -1282,10 +1331,10 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
       )}
 
       {panel && !client && (
-        <aside className="b-side" aria-label={panel === "notes" ? "Private notes" : panel === "piece" ? "Selected piece" : panel === "add" ? "Add a piece" : "Snapshots"}>
+        <aside className={`b-side at-${panel}`} aria-label={panel === "notes" ? "Private notes" : panel === "piece" ? "Selected piece" : panel === "add" ? "Add a piece" : panel === "objects" ? "Objects" : "Snapshots"}>
           <div className="b-tabs">
-            {panel === "add" || panel === "snaps" ? (
-              <h2>{panel === "add" ? "Add a piece" : "Snapshots"}</h2>
+            {panel === "add" || panel === "objects" || panel === "snaps" ? (
+              <h2>{panel === "add" ? "Add a piece" : panel === "objects" ? "Objects" : "Snapshots"}</h2>
             ) : (
               <>
                 <button aria-pressed={panel === "piece"} onClick={() => setPanel("piece")}>Piece</button>
@@ -1297,6 +1346,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
           <div className="b-body">
             {panel === "add" && (
               <div className="b-pieces">
+                <button className="wide" id="addObjects" onClick={() => setPanel("objects")}><Icon n="things" />Objects: people, nature, bonds, home</button>
                 {pieceButtons}
                 <button data-tool="line" onClick={() => toolAction("line")}><span className="piece"><TokenSvg kind="line" color={INK} /></span>Line</button>
                 <button data-tool="arrow" onClick={() => toolAction("arrow")}><Icon n="arrow" />Arrow</button>
@@ -1307,6 +1357,29 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
               </div>
             )}
             {panel === "add" && sub === "emoji" && emojiGrid}
+            {panel === "objects" && FIELD_GROUPS.map((g) => (
+              <section key={g.name} className="b-group" aria-label={g.name}>
+                <h3>{g.name}</h3>
+                <div className="b-pieces">
+                  {g.items.map((d) => (
+                    <button
+                      key={d.id} data-field={d.id} title={`Add ${d.label.toLowerCase()}`} draggable
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData("text/plain", JSON.stringify({ field: d.id }));
+                        e.dataTransfer.effectAllowed = "copy";
+                      }}
+                      onClick={() => {
+                        addField(d);
+                        if (window.matchMedia(SMALL).matches) setPanel(null);
+                      }}
+                    >
+                      <span className={`piece${d.w === d.h ? "" : " long"}`}><FieldSvg id={d.id} color={d.c} /></span>
+                      {d.label}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ))}
             {panel === "snaps" && <div className="b-snaps">{snapList}</div>}
             {panel === "notes" && (
               <>
@@ -1338,7 +1411,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
                   <button className="line" onClick={() => bringFront(sel)}>Bring to front</button>
                   <button className="line" onClick={() => sendBack(sel)}>Send to back</button>
                 </div>
-                {selRep.kind !== "text" && selRep.kind !== "stroke" && (
+                {selRep.kind !== "text" && !isBoardSized(selRep) && (
                   <div className="b-see">
                     <h3>{selRep.label} can see</h3>
                     {perspItems.length === 0 ? <p>No one else is on the board.</p> : (

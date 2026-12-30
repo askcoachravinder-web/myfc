@@ -1,3 +1,4 @@
+import { fieldDef, ringSize } from "@/components/FieldSvg";
 import type { Rep, Snapshot } from "./store";
 
 export interface StoryStep {
@@ -9,6 +10,7 @@ export interface StoryStep {
 const SKIP = new Set(["text", "stroke", "line", "arrow"]);
 /** Kinds drawn with a visible front. */
 const FACING = new Set(["person", "child", "neutral"]);
+const hasFront = (r: Rep) => FACING.has(r.kind) || (r.kind === "field" && !!fieldDef(r.glyph).faces);
 const ASPECT = 1.55;
 const MOVED = 5;
 const TURNED = 20;
@@ -51,7 +53,7 @@ function diff(before: Rep[], after: Rep[]): string[] {
       const away = change.filter((c) => c.d >= MOVED).sort((a, b) => b.d - a.d)[0];
       did.push(closer ? `moved closer to ${closer.o.label}` : away ? `moved away from ${away.o.label}` : "changed place");
     }
-    if (FACING.has(r.kind) && angleGap(was.rot, r.rot) >= TURNED) {
+    if (hasFront(r) && angleGap(was.rot, r.rot) >= TURNED) {
       const f = facing(r, after);
       did.push(f ? `turned towards ${f.label}` : "turned");
     }
@@ -64,7 +66,7 @@ function diff(before: Rep[], after: Rep[]): string[] {
 /** What visibly changed from snapshot to snapshot. Positions and turns only, no interpretation. */
 export function movementStory(snaps: Snapshot[], final: Rep[]): StoryStep[] {
   if (!snaps.length) return [];
-  const clean = (rs: Rep[]) => (rs ?? []).filter((r) => !SKIP.has(r.kind) && r.label);
+  const clean = (rs: Rep[]) => (rs ?? []).filter((r) => !SKIP.has(r.kind) && !ringSize(r) && r.label);
   const first = clean(snaps[0].state).map((r) => r.label);
   const steps: StoryStep[] = [
     { name: snapName(snaps[0], 0), facts: [first.length ? `On the board: ${list(first)}` : "The board was empty"] },

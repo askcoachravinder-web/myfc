@@ -8,7 +8,8 @@ export type RepKind =
   | "text"
   | "emoji"
   | "image"
-  | "stroke";
+  | "stroke"
+  | "field";
 
 export interface Rep {
   id: number;
@@ -20,7 +21,7 @@ export interface Rep {
   rot: number;
   size: number;
   notes: string;
-  /** Kind payload: emoji glyph, image data URL, or stroke JSON (see StrokeData in RepGlyph). */
+  /** Kind payload: emoji glyph, image data URL, field object id (see FieldSvg), or stroke JSON (see StrokeData in RepGlyph). */
   glyph?: string;
   /** Group id (Group/Ungroup tools): reps sharing a gid drag together. */
   gid?: string;

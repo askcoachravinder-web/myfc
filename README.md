@@ -25,7 +25,7 @@ npm run deploy:built # deploy the build already in .open-next (use these, not `o
 - `app/room/` — the constellation board (`components/BoardRoom.tsx`, styles in `components/board.css`,
   icons in `components/Icon.tsx`): one top bar, a rail of pieces (tap or drag out; ×1/×2/×3 in Tools),
   a small toolbar beside the selected piece, a side panel for the piece and private notes, named
-  snapshots, timer, perspective strip, grounding break, idle fade, and Client view, which removes
+  snapshots, timer, perspective strip, 19 field objects in four groups (`components/FieldSvg.tsx`), grounding break, idle fade, and Client view, which removes
   everything except the board for screen sharing. On touch screens, pinch zooms, dragging empty board pans, and a long press opens a piece's menu. Phones get a bottom bar and sheets
 - `app/dashboard/` — rooms list (localStorage in MVP)
 - `app/summary/` — client-facing session summary

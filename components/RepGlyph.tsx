@@ -1,9 +1,13 @@
 import type { CSSProperties } from "react";
+import { FieldSvg, fieldDef, ringSize } from "@/components/FieldSvg";
 import type { Rep } from "@/lib/store";
 
 /** Tool-made kinds drawn by RepGlyph; every other kind uses TokenSvg / the line bar. */
 export const isGlyphKind = (r: Rep) =>
-  r.kind === "arrow" || r.kind === "text" || r.kind === "emoji" || r.kind === "image" || r.kind === "stroke";
+  r.kind === "arrow" || r.kind === "text" || r.kind === "emoji" || r.kind === "image" || r.kind === "stroke" || r.kind === "field";
+
+/** Kinds whose size is a share of the board rather than px. */
+export const isBoardSized = (r: Rep) => r.kind === "stroke" || !!ringSize(r);
 
 export interface StrokeData {
   t: "pen" | "brush";
@@ -33,12 +37,18 @@ function strokeBox(r: Rep) {
   return { w, h };
 }
 
-/** Size of the drawn figure. Strokes are in % of the board, everything else in px. */
+/** Size of the drawn figure. Strokes and the boundary circle are in % of the board, everything else in px. */
 export function glyphSize(r: Rep): CSSProperties {
   const k = r.size / 100;
   if (r.kind === "stroke") {
     const { w, h } = strokeBox(r);
     return { width: `${w * k}%`, height: `${h * k}%` };
+  }
+  const ring = ringSize(r);
+  if (ring) return { width: `${ring.w * k}%`, height: `${ring.h * k}%` };
+  if (r.kind === "field") {
+    const d = fieldDef(r.glyph);
+    return { width: d.w * k, height: d.h * k };
   }
   if (r.kind === "arrow") return { width: 170 * k, height: 24 };
   if (r.kind === "image") return { width: 120 * k, height: "auto" };
@@ -65,6 +75,7 @@ export function RepGlyph({ r }: { r: Rep }) {
         {r.label}
       </span>
     );
+  if (r.kind === "field") return <FieldSvg id={r.glyph} color={r.c} />;
   if (r.kind === "emoji")
     return <span aria-hidden="true" style={{ fontSize: 42 * k, lineHeight: 1 }}>{r.glyph}</span>;
   if (r.kind === "image")
@@ -106,6 +117,23 @@ export function strokeAt(reps: Rep[], px: number, py: number, W: number, H: numb
       const t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy || 1)));
       if (Math.hypot(x - ax - t * vx, y - ay - t * vy) * k <= tol) return r;
     }
+  }
+  return null;
+}
+
+/** Topmost boundary circle whose line is near a point. Its middle stays free for the pieces inside. */
+export function ringAt(reps: Rep[], px: number, py: number, W: number, H: number, tol = 14): Rep | null {
+  for (let i = reps.length - 1; i >= 0; i--) {
+    const r = reps[i];
+    const ring = ringSize(r);
+    if (!ring) continue;
+    const a = (-r.rot * Math.PI) / 180;
+    const dx = px - (r.x * W) / 100;
+    const dy = py - (r.y * H) / 100;
+    const rx = (ring.w * r.size * W) / 20000;
+    const ry = (ring.h * r.size * H) / 20000;
+    const d = Math.hypot((dx * Math.cos(a) - dy * Math.sin(a)) / rx, (dx * Math.sin(a) + dy * Math.cos(a)) / ry);
+    if (Math.abs(d - 1) * Math.min(rx, ry) <= tol) return r;
   }
   return null;
 }
