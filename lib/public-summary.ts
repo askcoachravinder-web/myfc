@@ -12,7 +12,7 @@ export function publicBoardState(boardState: unknown) {
   return {
     reps: reps(b.reps),
     snaps: Array.isArray(b.snaps)
-      ? b.snaps.map((s: Json) => ({ name: String(s.name ?? ""), state: reps(s.state) }))
+      ? b.snaps.map((s: Json) => ({ name: String(s.name ?? ""), named: s.named === true, state: reps(s.state) }))
       : [],
     skin: typeof b.skin === "string" ? b.skin : "linen",
     closing: typeof b.closing === "string" ? b.closing : "",

@@ -17,9 +17,9 @@ import {
   type RepKind,
   type Snapshot,
 } from "@/lib/store";
-import { snapName } from "@/lib/story";
+import { defaultSnapName, snapName } from "@/lib/story";
 
-const SNAP_NAMES = ["Beginning", "Set up", "Movement", "Turning point", "Resolution", "Integration"];
+
 const PHASES = ["Arrive", "Clarify", "Set up", "Explore", "Resolve", "Integrate"];
 const SKINS = ["linen", "forest", "slate"];
 const TOKEN_DEFS: { kind: RepKind; c: string; label: string }[] = [
@@ -94,6 +94,11 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   const [toastMsg, setToastMsg] = useState("");
   const [saveState, setSaveState] = useState("just now");
   const [loaded, setLoaded] = useState(false);
+  const [namingSnap, setNamingSnap] = useState<number | null>(null);
+  const snapsRef = useRef(snaps);
+  snapsRef.current = snaps;
+  /** Save that is waiting for its timer; run at once when leaving the board. */
+  const pendingSave = useRef<(() => void) | null>(null);
   const [info, setInfo] = useState({ title: "", client: "", intention: "" });
 
   const serverStartedRef = useRef(false);
@@ -149,12 +154,24 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
       setSkin(saved.skin || "linen");
       setSel(0);
     }
-    setLoaded(true);
+    // Cloud rooms: no autosave until the server copy has arrived, so a slow
+    // connection can never save an empty or older board over it.
+    setLoaded(!isCloudRoomId(roomId));
     const idx = listRooms().find((r) => r.id === roomId);
     setInfo({ title: idx?.title ?? "", client: idx?.client ?? "", intention: idx?.intention ?? "" });
     let cancelled = false;
     loadRoomFromCloud(roomId).then((cloud) => {
-      if (cancelled || !cloud) return;
+      if (cancelled) return;
+      if (!cloud) {
+        // Offline or signed out: carry on from this browser's copy if there is one.
+        if (saved) setLoaded(true);
+        else if (isCloudRoomId(roomId)) {
+          setSaveState("not saving");
+          toast("Couldn't load this room. Check your connection and sign-in, then reload.");
+        }
+        return;
+      }
+      setLoaded(true);
       setInfo({ title: cloud.title ?? "", client: cloud.client ?? "", intention: cloud.intention ?? "" });
       const localIdx = listRooms().find((r) => r.id === roomId);
       const localTs = localIdx ? new Date(localIdx.updatedAt).getTime() : 0;
@@ -181,13 +198,23 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
 
   useEffect(() => {
     if (!loaded) return;
+    pendingSave.current = () => saveRoom(roomId, { reps, snaps, moves, sessNotes, skin });
     const t = setTimeout(() => {
+      pendingSave.current = null;
       const ok = saveRoom(roomId, { reps, snaps, moves, sessNotes, skin });
       setSaveState(ok ? "just now" : "browser storage full");
       if (!ok && !isCloudRoomId(roomId)) toast("Not saved: browser storage is full. Remove a picture or two.");
     }, 600);
     return () => clearTimeout(t);
   }, [loaded, roomId, reps, snaps, moves, sessNotes, skin, toast]);
+
+  useEffect(
+    () => () => {
+      pendingSave.current?.();
+      pendingSave.current = null;
+    },
+    [roomId]
+  );
 
   /* ---------- session timer ---------- */
   useEffect(() => {
@@ -277,13 +304,10 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   }, [applyReps, pushHist, toast]);
 
   const takeSnap = useCallback(() => {
-    setSnaps((prev) => {
-      const base = SNAP_NAMES[Math.min(prev.length, SNAP_NAMES.length - 1)];
-      const name = prev.length >= SNAP_NAMES.length ? `${base} ${prev.length}` : base;
-      const next = [...prev, { name, state: JSON.parse(JSON.stringify(repsRef.current)) as Rep[] }];
-      toast(`Snapshot saved · “${name}”`);
-      return next;
-    });
+    const i = snapsRef.current.length;
+    setSnaps([...snapsRef.current, { name: defaultSnapName(i), state: JSON.parse(JSON.stringify(repsRef.current)) as Rep[] }]);
+    setNamingSnap(i);
+    toast("Snapshot saved. Type a name, or press Enter to keep it.");
   }, [toast]);
 
   const toolsOpenRef = useRef(false);
@@ -414,6 +438,8 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     if ((e.target as Element).closest?.(".lbl-edit")) return;
     setCtx(null);
     setTools(false);
+    // The board keeps focus where it was; finish naming so keys act on the board again.
+    if (document.activeElement?.closest(".snaps")) (document.activeElement as HTMLElement).blur();
     if (toolRef.current) {
       const pt = boardPoint(e, board);
       dragRef.current = { mode: "draw", pts: [pt] };
@@ -1204,28 +1230,54 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
           <b style={{ fontSize: 13 }}>Snapshots</b>
           <div className="snaps" id="snaps">
             {shownSnaps.map((s, i) => (
-              <button
-                key={i}
-                className="snap"
-                title="Restore this snapshot"
-                onClick={() => {
-                  pushHist();
-                  applyReps(JSON.parse(JSON.stringify(s.state)) as Rep[]);
-                  setMoves((m) => m + 1);
-                  toast(`Restored “${snapName(s.name)}”`);
-                }}
-              >
-                <span className="dots">
-                  {s.state.map((r) => (
-                    <i key={r.id} style={{ left: `${r.x}%`, top: `${r.y}%`, background: r.c }} />
-                  ))}
-                </span>
-                <small>{snapName(s.name)}</small>
-              </button>
+              <div key={i} className="snapbox">
+                <button
+                  className="snap"
+                  title="Restore this snapshot"
+                  aria-label={`Restore ${snapName(s, i)}`}
+                  onClick={() => {
+                    pushHist();
+                    applyReps(JSON.parse(JSON.stringify(s.state)) as Rep[]);
+                    setMoves((m) => m + 1);
+                    toast(`Restored “${snapName(s, i)}”`);
+                  }}
+                >
+                  <span className="dots">
+                    {s.state.map((r) => (
+                      <i key={r.id} style={{ left: `${r.x}%`, top: `${r.y}%`, background: r.c }} />
+                    ))}
+                  </span>
+                </button>
+                {!snaps.length ? (
+                  <small>{snapName(s, i)}</small>
+                ) : namingSnap === i ? (
+                  <input
+                    className="snapname"
+                    autoFocus
+                    maxLength={40}
+                    aria-label="Snapshot name"
+                    placeholder={defaultSnapName(i)}
+                    defaultValue={snapName(s, i)}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => {
+                      const name = e.currentTarget.value;
+                      setSnaps((prev) => prev.map((p, n) => (n === i ? { ...p, name, named: true } : p)));
+                    }}
+                    onBlur={() => setNamingSnap((n) => (n === i ? null : n))}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.currentTarget.blur(); }
+                    }}
+                  />
+                ) : (
+                  <button className="snapname" title="Rename this snapshot" aria-label={`Rename ${snapName(s, i)}`} onClick={() => setNamingSnap(i)}>
+                    <span>{snapName(s, i)}</span> ✎
+                  </button>
+                )}
+              </div>
             ))}
           </div>
           <button id="btnSnap" onClick={takeSnap}>＋ Take snapshot</button>
-          <small style={{ marginLeft: "auto" }}>Tip: take a snapshot at each step. The summary lists what moved between them.</small>
+          <small style={{ marginLeft: "auto" }}>Tip: tap a name to change it. Your client sees these names on the summary.</small>
         </div>
       </div>
 

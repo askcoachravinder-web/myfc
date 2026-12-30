@@ -9,6 +9,7 @@ import {
   createSummaryLink,
   defaultReps,
   fetchPublicSummary,
+  flushCloudSync,
   getSummaryLink,
   isCloudRoomId,
   listRooms,
@@ -69,7 +70,8 @@ function SummaryInner() {
     const openId = room?.id ?? id;
     if (openId && isCloudRoomId(openId)) {
       const localTs = room && loadRoom(openId) ? new Date(room.updatedAt).getTime() : 0;
-      loadRoomFromCloud(openId).then((cloud) => {
+      // Arriving from the board: let its last save finish before reading the cloud copy.
+      flushCloudSync(openId).then(() => loadRoomFromCloud(openId)).then((cloud) => {
         if (!cloud) return;
         if (cloud.title) setTitle(cloud.title);
         if (cloud.intention) setIntention(cloud.intention);
@@ -361,7 +363,7 @@ function SummaryInner() {
                 <>
                   <ul className="log">
                     {story.map((s, i) => (
-                      <li key={i}><b>{snapName(s.name)}</b> — {s.facts.join(". ")}.</li>
+                      <li key={i}><b>{s.name}</b> — {s.facts.join(". ")}.</li>
                     ))}
                   </ul>
                   <p><small>Taken from the snapshots: what changed place or turned, without interpretation.</small></p>
@@ -381,7 +383,7 @@ function SummaryInner() {
                       <i key={r.id} style={{ left: `${r.x}%`, top: `${r.y}%`, background: r.c }} />
                     ))}
                   </span>
-                  <small>{snapName(s.name)}</small>
+                  <small>{snapName(s, i)}</small>
                 </span>
               ))}
             </div>

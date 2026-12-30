@@ -67,16 +67,24 @@ export function movementStory(snaps: Snapshot[], final: Rep[]): StoryStep[] {
   const clean = (rs: Rep[]) => (rs ?? []).filter((r) => !SKIP.has(r.kind) && r.label);
   const first = clean(snaps[0].state).map((r) => r.label);
   const steps: StoryStep[] = [
-    { name: snaps[0].name, facts: [first.length ? `On the board: ${list(first)}` : "The board was empty"] },
+    { name: snapName(snaps[0], 0), facts: [first.length ? `On the board: ${list(first)}` : "The board was empty"] },
   ];
   for (let i = 1; i < snaps.length; i++) {
     const facts = diff(clean(snaps[i - 1].state), clean(snaps[i].state));
-    steps.push({ name: snaps[i].name, facts: facts.length ? facts : ["No change in position"] });
+    steps.push({ name: snapName(snaps[i], i), facts: facts.length ? facts : ["No change in position"] });
   }
   const end = diff(clean(snaps[snaps.length - 1].state), clean(final));
   if (end.length) steps.push({ name: "At the end", facts: end });
   return steps;
 }
 
-/** The third automatic snapshot used to be called "Mother turns" whatever happened in it. */
-export const snapName = (n: string) => n.replace(/^Mother turns/, "Movement");
+export const defaultSnapName = (i: number) => (i === 0 ? "Beginning" : `Snapshot ${i + 1}`);
+
+/** Names older versions gave automatically, whatever had happened in the session. */
+const OLD_AUTO = /^(Set up|Mother turns|Movement|Turning point|Resolution|Integration)( \d+)?$/;
+
+/** The facilitator's own name for a snapshot, or a plain numbered one. */
+export const snapName = (s: Snapshot, i: number) => {
+  const name = (s.name ?? "").trim();
+  return name && (s.named || !OLD_AUTO.test(name)) ? name : defaultSnapName(i);
+};

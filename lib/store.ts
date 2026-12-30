@@ -28,6 +28,8 @@ export interface Rep {
 
 export interface Snapshot {
   name: string;
+  /** True once the facilitator typed the name. */
+  named?: boolean;
   state: Rep[];
 }
 
@@ -116,24 +118,39 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const isCloudRoomId = (id: string) => UUID_RE.test(id);
 
 const cloudTimers = new Map<string, ReturnType<typeof setTimeout>>();
+/** Newest state not yet sent, and the request on its way, per room. */
+const cloudPending = new Map<string, RoomData>();
+const cloudInFlight = new Map<string, Promise<void>>();
 
 function scheduleCloudSync(id: string, data: RoomData) {
   if (!isCloudRoomId(id) || typeof window === "undefined") return;
   const existing = cloudTimers.get(id);
   if (existing) clearTimeout(existing);
-  cloudTimers.set(
-    id,
-    setTimeout(() => {
-      cloudTimers.delete(id);
-      fetch(`/api/rooms/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ boardState: data }),
-      }).catch(() => {
-        // Offline / signed out / DB down: localStorage copy remains authoritative locally.
-      });
-    }, 1200)
+  cloudPending.set(id, data);
+  cloudTimers.set(id, setTimeout(() => void flushCloudSync(id), 1200));
+}
+
+/** Send a waiting board save now; resolves when the cloud copy is up to date. */
+export async function flushCloudSync(id: string): Promise<void> {
+  const t = cloudTimers.get(id);
+  if (t) clearTimeout(t);
+  cloudTimers.delete(id);
+  const data = cloudPending.get(id);
+  cloudPending.delete(id);
+  // One at a time, so an older save can never land after a newer one.
+  await cloudInFlight.get(id);
+  if (!data) return;
+  const req = fetch(`/api/rooms/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ boardState: data }),
+  }).then(
+    () => undefined,
+    () => undefined // Offline / signed out / DB down: the local copy remains authoritative.
   );
+  cloudInFlight.set(id, req);
+  await req;
+  if (cloudInFlight.get(id) === req) cloudInFlight.delete(id);
 }
 
 export async function fetchCloudRooms(): Promise<RoomIndex[] | null> {
@@ -174,6 +191,7 @@ export function deleteRoomLocal(id: string) {
     clearTimeout(t);
     cloudTimers.delete(id);
   }
+  cloudPending.delete(id);
   try {
     localStorage.removeItem(roomKey(id));
   } catch {
