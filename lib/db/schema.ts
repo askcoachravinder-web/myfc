@@ -23,6 +23,7 @@ export const user = pgTable("user", {
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text("image"),
   // MyFC extras (ignored by Better Auth, used by billing/plans)
+  isSuperuser: boolean("is_superuser").notNull().default(false),
   plan: text("plan").notNull().default("free"), // free | wallet | pro
   flexMinutesBalance: integer("flex_minutes_balance").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

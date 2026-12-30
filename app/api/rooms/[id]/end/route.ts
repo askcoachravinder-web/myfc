@@ -75,7 +75,14 @@ export async function POST(request: Request, { params }: Ctx) {
     )
     .limit(1);
 
-  if (!existing && billedMinutes > 0) {
+  const [u] = await db
+    .select({ plan: schema.user.plan, isSuperuser: schema.user.isSuperuser })
+    .from(schema.user)
+    .where(eq(schema.user.id, userId))
+    .limit(1);
+
+  // Superusers: sessions are timed/recorded but never debited.
+  if (!existing && billedMinutes > 0 && !u?.isSuperuser) {
     await db.insert(schema.creditLedger).values({
       userId,
       deltaMinutes: -billedMinutes,
@@ -83,11 +90,6 @@ export async function POST(request: Request, { params }: Ctx) {
       ref: room.id,
     });
     // Balance only moves for wallet plans; free/pro usage is ledger-only.
-    const [u] = await db
-      .select({ plan: schema.user.plan })
-      .from(schema.user)
-      .where(eq(schema.user.id, userId))
-      .limit(1);
     if (u?.plan === "wallet") {
       await db
         .update(schema.user)

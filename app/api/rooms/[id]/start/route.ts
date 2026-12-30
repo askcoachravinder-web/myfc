@@ -27,18 +27,23 @@ export async function POST(_request: Request, { params }: Ctx) {
   }
 
   const [u] = await db
-    .select({ plan: schema.user.plan, flexMinutesBalance: schema.user.flexMinutesBalance })
+    .select({
+      plan: schema.user.plan,
+      flexMinutesBalance: schema.user.flexMinutesBalance,
+      isSuperuser: schema.user.isSuperuser,
+    })
     .from(schema.user)
     .where(eq(schema.user.id, userId))
     .limit(1);
   const plan = u?.plan ?? "free";
   const limits = planLimits(plan);
 
-  if (plan === "wallet" && (u?.flexMinutesBalance ?? 0) <= 0) {
+  // Superusers (owner accounts) bypass plan gates entirely.
+  if (!u?.isSuperuser && plan === "wallet" && (u?.flexMinutesBalance ?? 0) <= 0) {
     return NextResponse.json({ error: "wallet_empty" }, { status: 403 });
   }
 
-  if (Number.isFinite(limits.includedSessions)) {
+  if (!u?.isSuperuser && Number.isFinite(limits.includedSessions)) {
     const [{ value: endedCount }] = await db
       .select({ value: count() })
       .from(schema.sessions)

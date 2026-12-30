@@ -15,6 +15,13 @@
       "when": 1798603323196,
       "tag": "0001_optimal_sentinel",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798605878172,
+      "tag": "0002_worthless_stardust",
+      "breakpoints": true
     }
   ]
 }
