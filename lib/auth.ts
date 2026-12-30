@@ -20,6 +20,8 @@ export const auth = betterAuth({
   baseURL: process.env.BETTER_AUTH_URL ?? "https://myfc.work",
   plugins: [
     magicLink({
+      // 15 min: BA default is 5 min, too tight when switching mail app/device.
+      expiresIn: 900,
       sendMagicLink: async ({ email, url }) => {
         const apiKey = process.env.RESEND_API_KEY;
         if (!apiKey) {
