@@ -7,14 +7,26 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
+  const [emailed, setEmailed] = useState(false);
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) return;
-    // MVP placeholder: real magic-link auth (Better Auth + Neon) lands with the database phase.
-    localStorage.setItem("myfc:user", JSON.stringify({ email: email.trim() }));
-    setSent(true);
-    setTimeout(() => router.push("/dashboard"), 600);
+    const clean = email.trim();
+    if (!clean) return;
+    try {
+      // Database phase (Better Auth + Neon): real magic link when connected.
+      const { signIn } = await import("@/lib/auth-client");
+      const res = await signIn.magicLink({ email: clean, callbackURL: "/dashboard" });
+      if (res?.error) throw res.error;
+      setEmailed(true);
+      setSent(true);
+      return;
+    } catch {
+      // Auth backend not connected yet (503) — MVP local sign-in fallback.
+      localStorage.setItem("myfc:user", JSON.stringify({ email: clean }));
+      setSent(true);
+      setTimeout(() => router.push("/dashboard"), 600);
+    }
   };
 
   return (
@@ -22,11 +34,14 @@ export default function LoginPage() {
       <div className="card" style={{ maxWidth: 440, margin: "40px auto" }}>
         <h1 className="serif" style={{ fontSize: 30 }}>Welcome to MyFC</h1>
         <p style={{ color: "var(--muted)" }}>
-          Sign in with your email — we’ll send you a magic link. (MVP build: sign-in is stored
-          locally in this browser; account emails arrive with the database phase.)
+          Sign in with your email — we’ll send you a magic link.
         </p>
         {sent ? (
-          <p><b>Welcome — taking you to your dashboard…</b></p>
+          emailed ? (
+            <p><b>Check your email for your sign-in link.</b></p>
+          ) : (
+            <p><b>Welcome — taking you to your dashboard…</b></p>
+          )
         ) : (
           <form onSubmit={submit}>
             <div className="field">

@@ -30,9 +30,11 @@ npm run deploy       # OpenNext build + deploy to Cloudflare (wrangler)
 - `app/summary/` — client-facing session summary
 - `app/login/` — placeholder sign-in (localStorage MVP; replace with Better Auth + Neon)
 
-**MVP note:** persistence is browser localStorage per room — no database yet. The planned
-production data layer (Neon Singapore via Hyperdrive, Better Auth, Razorpay) is documented
-in `docs/02-tech-stack.md` and is the next build phase.
+**MVP note:** persistence is browser localStorage per room. The production data layer is
+underway: Drizzle schema (`lib/db/schema.ts`, per `docs/02-tech-stack.md` §3) + Better Auth
+magic-link handler (`app/api/auth/`) are in place and build-verified; they activate once a
+Neon (Singapore) `DATABASE_URL` is set (see `.dev.vars.example`) and migrations run — until
+then `/api/auth/*` returns 503 and login falls back to the local MVP mode. Razorpay is next.
 
 ## Docs & mockup
 

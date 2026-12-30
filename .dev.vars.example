@@ -1,0 +1,8 @@
+# Copy to .dev.vars (gitignored) and fill in. Production: `wrangler secret put <NAME>`.
+# Neon Postgres — Singapore region (aws-ap-southeast-1) connection string.
+DATABASE_URL=postgresql://user:password@ep-xxx.aws-ap-southeast-1.aws.neon.tech/dbname?sslmode=require
+# Better Auth — generate a 32+ char secret: openssl rand -base64 32
+BETTER_AUTH_SECRET=
+BETTER_AUTH_URL=https://myfc.work
+# Resend (magic-link email) — later
+RESEND_API_KEY=
