@@ -1,4 +1,14 @@
-export type RepKind = "person" | "child" | "neutral" | "object" | "line";
+export type RepKind =
+  | "person"
+  | "child"
+  | "neutral"
+  | "object"
+  | "line"
+  | "arrow"
+  | "text"
+  | "emoji"
+  | "image"
+  | "stroke";
 
 export interface Rep {
   id: number;
@@ -10,6 +20,10 @@ export interface Rep {
   rot: number;
   size: number;
   notes: string;
+  /** Kind payload: emoji glyph, image data URL, or stroke JSON (see StrokeData in RepGlyph). */
+  glyph?: string;
+  /** Group id (Group/Ungroup tools): reps sharing a gid drag together. */
+  gid?: string;
 }
 
 export interface Snapshot {
@@ -74,15 +88,23 @@ export function loadRoom(id: string): RoomData | null {
   }
 }
 
-export function saveRoom(id: string, data: RoomData) {
-  localStorage.setItem(roomKey(id), JSON.stringify(data));
-  const rooms = listRooms().map((r) =>
-    r.id === id ? { ...r, updatedAt: new Date().toISOString() } : r
-  );
-  saveRoomIndex(rooms);
+/** Returns false if this browser's storage is full (cloud rooms still sync). */
+export function saveRoom(id: string, data: RoomData): boolean {
+  let ok = true;
+  try {
+    localStorage.setItem(roomKey(id), JSON.stringify(data));
+    const rooms = listRooms().map((r) =>
+      r.id === id ? { ...r, updatedAt: new Date().toISOString() } : r
+    );
+    saveRoomIndex(rooms);
+  } catch {
+    // updatedAt stays old on purpose, so the newer cloud copy wins on next load.
+    ok = false;
+  }
   // Cloud autosave (database phase): localStorage stays the instant/offline
   // backstop; signed-in cloud rooms also sync to Neon, debounced.
   scheduleCloudSync(id, data);
+  return ok;
 }
 
 /* ---------- Cloud sync (Neon via /api/rooms; signed-in users only) ---------- */

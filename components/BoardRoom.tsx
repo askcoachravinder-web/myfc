@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { RepGlyph, fileToDataUrl, glyphSize, isGlyphKind, strokeAt, strokeStyle, toPath } from "@/components/RepGlyph";
 import { TokenSvg } from "@/components/TokenSvg";
 import {
   COLORS,
@@ -31,12 +32,29 @@ const LINE_DEF: { kind: RepKind; c: string; label: string } = {
   c: "#2B2620",
   label: "Line",
 };
-
+const INK = "#2B2620";
+const DRAW_COLORS = [INK, "#FFFDF8", "#D93A2B", "#2456C8", "#1F7A3A", "#F0B400"];
+const EMOJIS: { g: string; n: string }[] = [
+  { g: "😀", n: "Smiley" }, { g: "😢", n: "Sad" }, { g: "😡", n: "Angry" },
+  { g: "😱", n: "Afraid" }, { g: "❤️", n: "Heart" }, { g: "💔", n: "Broken heart" },
+  { g: "🤲", n: "Open hands" }, { g: "🙏", n: "Prayer" }, { g: "👨", n: "Man" },
+  { g: "👩", n: "Woman" }, { g: "👧", n: "Girl" }, { g: "👦", n: "Boy" },
+  { g: "👵", n: "Grandmother" }, { g: "👴", n: "Grandfather" }, { g: "🐶", n: "Dog" },
+  { g: "🕊️", n: "Dove" }, { g: "🌳", n: "Tree" }, { g: "🏠", n: "Home" },
+];
 type Drag =
-  | { mode: "move"; id: number; dx: number; dy: number; sx: number; sy: number }
+  | {
+      mode: "move";
+      id: number;
+      sx: number;
+      sy: number;
+      /** Start positions of everything that moves: the rep, plus its group mates. */
+      origins: { id: number; x: number; y: number }[];
+    }
   | { mode: "rot"; id: number }
   | { mode: "resize"; id: number; sx: number; sy: number; start: number }
-  | { mode: "pan"; sx: number; sy: number; px: number; py: number };
+  | { mode: "pan"; sx: number; sy: number; px: number; py: number }
+  | { mode: "draw"; pts: [number, number][] };
 
 export default function BoardRoom({ roomId }: { roomId: string }) {
   const [reps, setRepsState] = useState<Rep[]>([]);
@@ -56,6 +74,15 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   const [panMode, setPanMode] = useState(false);
   const [idle, setIdle] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [tool, setTool] = useState<"pen" | "brush" | null>(null);
+  const toolRef = useRef<"pen" | "brush" | null>(null);
+  toolRef.current = tool;
+  const [drawPts, setDrawPts] = useState<[number, number][]>([]);
+  const [showEmojis, setShowEmojis] = useState(false);
+  const [drawColor, setDrawColor] = useState(INK);
+  const [groupSel, setGroupSel] = useState<number[]>([]);
+  const [picking, setPicking] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [ctx, setCtx] = useState<{ x: number; y: number } | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [dupCount, setDupCount] = useState(1);
@@ -89,6 +116,13 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   }, []);
 
   const applyReps = useCallback((next: Rep[]) => {
+    // Ids must stay unique across reloads (the counter restarts, saved ids do not).
+    for (const r of next) seqRef.current = Math.max(seqRef.current, r.id);
+    const seen = new Set<number>();
+    for (const r of next) {
+      if (seen.has(r.id)) r.id = ++seqRef.current;
+      seen.add(r.id);
+    }
     repsRef.current = next;
     setRepsState(next);
   }, []);
@@ -143,11 +177,12 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   useEffect(() => {
     if (!loaded) return;
     const t = setTimeout(() => {
-      saveRoom(roomId, { reps, snaps, moves, sessNotes, skin });
-      setSaveState("just now");
+      const ok = saveRoom(roomId, { reps, snaps, moves, sessNotes, skin });
+      setSaveState(ok ? "just now" : "browser storage full");
+      if (!ok && !isCloudRoomId(roomId)) toast("Not saved: browser storage is full. Remove a picture or two.");
     }, 600);
     return () => clearTimeout(t);
-  }, [loaded, roomId, reps, snaps, moves, sessNotes, skin]);
+  }, [loaded, roomId, reps, snaps, moves, sessNotes, skin, toast]);
 
   /* ---------- session timer ---------- */
   useEffect(() => {
@@ -204,11 +239,12 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     const r = repsRef.current.find((x) => x.id === selRef.current);
     if (!r) return;
     pushHist();
-    const n: Rep = { ...r, id: ++seqRef.current, x: Math.min(94, r.x + 7), y: Math.min(92, r.y + 6), label: r.label + " II" };
+    const n: Rep = { ...r, id: ++seqRef.current, x: Math.min(94, r.x + 7), y: Math.min(92, r.y + 6), label: r.kind === "text" || !r.label ? r.label : r.label + " II" };
+    delete n.gid; // a copy starts outside the group
     applyReps([...repsRef.current, n]);
     setSel(n.id);
     setMoves((m) => m + 1);
-    toast(`Duplicated as ${n.label}`);
+    toast(n.label ? `Duplicated as ${n.label}` : "Duplicated");
   }, [applyReps, pushHist, toast]);
 
   const bringFront = useCallback((id: number) => {
@@ -232,7 +268,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     applyReps(next);
     setSel(0);
     setMoves((m) => m + 1);
-    toast("Representative removed");
+    toast("Removed from the board");
   }, [applyReps, pushHist, toast]);
 
   const takeSnap = useCallback(() => {
@@ -255,6 +291,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     }
     toolsOpenRef.current = open;
     setToolsOpen(open);
+    if (!open) setShowEmojis(false);
   }, []);
   const toggleTools = useCallback(
     (force?: boolean) => setTools(force !== undefined ? force : !toolsOpenRef.current),
@@ -264,7 +301,10 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   // Fixed-anchored panel: close if the page layout moves under it.
   useEffect(() => {
     if (!toolsOpen) return;
-    const close = () => setTools(false);
+    const close = (e: Event) => {
+      if (e.target instanceof Element && e.target.closest("#toolsPanel")) return;
+      setTools(false);
+    };
     window.addEventListener("resize", close);
     window.addEventListener("scroll", close, true);
     return () => {
@@ -274,6 +314,43 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   }, [toolsOpen, setTools]);
 
   const setZoom = (v: number) => setZoomVal(Math.max(40, Math.min(220, Math.round(v))));
+
+  /* ---------- Group / Ungroup (Ctrl+click multi-select, then Group) ---------- */
+  const groupAction = useCallback(() => {
+    const ids = new Set(groupSel);
+    if (selRef.current) ids.add(selRef.current);
+    const picked = repsRef.current.filter((r) => ids.has(r.id));
+    // Picking one member of an existing group brings the whole group along.
+    const gids = new Set(picked.map((r) => r.gid).filter(Boolean));
+    const members = repsRef.current.filter((r) => ids.has(r.id) || (r.gid && gids.has(r.gid)));
+    if (picked.length < 2) {
+      setTool(null);
+      setPicking(true);
+      setGroupSel(picked.map((r) => r.id));
+      return;
+    }
+    pushHist();
+    const gid = `g${Date.now().toString(36)}`;
+    members.forEach((m) => (m.gid = gid));
+    applyReps([...repsRef.current]);
+    setGroupSel([]);
+    setPicking(false);
+    toast(`Grouped ${members.length} items — drag one to move them all`);
+  }, [groupSel, pushHist, applyReps, toast]);
+
+  const ungroupAction = useCallback(() => {
+    const r = repsRef.current.find((x) => x.id === selRef.current);
+    if (!r?.gid) {
+      toast("Select something in a group first, then Ungroup");
+      return;
+    }
+    pushHist();
+    repsRef.current.forEach((x) => {
+      if (x.gid === r.gid) delete x.gid;
+    });
+    applyReps([...repsRef.current]);
+    toast("Group dissolved");
+  }, [pushHist, applyReps, toast]);
 
   /* ---------- keyboard shortcuts (same keys as Let's Constellate) ---------- */
   useEffect(() => {
@@ -287,8 +364,9 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
         if (k === "b") { e.preventDefault(); sendBack(selRef.current); return; }
         if (k === "s") { e.preventDefault(); takeSnap(); return; }
         if (k === "e") { e.preventDefault(); toggleTools(); return; }
-        if (k === "g") { e.preventDefault(); toast("Group: lasso-select reps first (full app)"); return; }
+        if (k === "g") { e.preventDefault(); groupAction(); return; }
       }
+      if (e.key === "Escape") { setTool(null); setPicking(false); setGroupSel([]); setCtx(null); setTools(false); return; }
       const r = repsRef.current.find((x) => x.id === selRef.current);
       if (!r) return;
       let handled = true;
@@ -305,17 +383,52 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [applyReps, deleteSel, duplicateSel, sendBack, takeSnap, toggleTools, toast, undo]);
+  }, [applyReps, deleteSel, duplicateSel, groupAction, sendBack, setTools, takeSnap, toggleTools, toast, undo]);
 
   /* ---------- board pointer handling: drag / rotate / resize / pan ---------- */
+  const boardPoint = (e: React.PointerEvent, board: HTMLElement): [number, number] => {
+    const b = board.getBoundingClientRect();
+    const pc = (v: number) => Math.round(Math.max(0, Math.min(100, v)) * 100) / 100;
+    return [pc(((e.clientX - b.left) / b.width) * 100), pc(((e.clientY - b.top) / b.height) * 100)];
+  };
+
+  /** Id of the rep under the pointer (0 = empty board). */
+  const repIdAt = (e: React.MouseEvent, board: HTMLElement): number => {
+    const el = (e.target as Element).closest?.(".rep") as HTMLElement | null;
+    if (el) return +(el.dataset.id ?? 0);
+    const b = board.getBoundingClientRect();
+    return strokeAt(repsRef.current, e.clientX - b.left, e.clientY - b.top, b.width, b.height)?.id ?? 0;
+  };
+
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     const board = boardRef.current;
     if (!board) return;
     // Palette / context menu live inside the board: never deselect from them.
     if ((e.target as Element).closest?.(".floatpal, .ctxmenu")) return;
-    const repEl = (e.target as Element).closest?.(".rep") as HTMLElement | null;
-    if (!repEl) {
+    if ((e.target as Element).closest?.(".lbl-edit")) return;
+    setCtx(null);
+    setTools(false);
+    if (toolRef.current) {
+      const pt = boardPoint(e, board);
+      dragRef.current = { mode: "draw", pts: [pt] };
+      setDrawPts([pt]);
+      board.setPointerCapture(e.pointerId);
+      e.preventDefault();
+      return;
+    }
+    const id = repIdAt(e, board);
+    const multi = picking || e.ctrlKey || e.metaKey;
+    if (id && multi) {
+      const cur = groupSel.length ? groupSel : sel && sel !== id ? [sel] : [];
+      const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+      setGroupSel(next);
+      setSel(next[next.length - 1] ?? 0);
+      e.preventDefault();
+      return;
+    }
+    if (!picking) setGroupSel([]);
+    if (!id) {
       if (panMode) {
         dragRef.current = { mode: "pan", sx: e.clientX, sy: e.clientY, px: panX, py: panY };
         board.setPointerCapture(e.pointerId);
@@ -326,7 +439,6 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
       }
       return;
     }
-    const id = +(repEl.dataset.id ?? 0);
     setSel(id);
     pushHist();
     const r = repsRef.current.find((x) => x.id === id);
@@ -336,12 +448,11 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     } else if ((e.target as Element).closest?.("[data-rot]")) {
       dragRef.current = { mode: "rot", id };
     } else {
-      const b = board.getBoundingClientRect();
       dragRef.current = {
-        mode: "move", id,
-        dx: ((e.clientX - b.left) / b.width) * 100 - r.x,
-        dy: ((e.clientY - b.top) / b.height) * 100 - r.y,
-        sx: e.clientX, sy: e.clientY,
+        mode: "move", id, sx: e.clientX, sy: e.clientY,
+        origins: repsRef.current
+          .filter((x) => x.id === id || (r.gid && x.gid === r.gid))
+          .map((x) => ({ id: x.id, x: x.x, y: x.y })),
       };
     }
     board.setPointerCapture(e.pointerId);
@@ -357,12 +468,28 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
       setPanY(drag.py + (e.clientY - drag.sy));
       return;
     }
+    if (drag.mode === "draw") {
+      const pt = boardPoint(e, board);
+      const last = drag.pts[drag.pts.length - 1];
+      if (Math.hypot(pt[0] - last[0], pt[1] - last[1]) < 0.35) return;
+      drag.pts.push(pt);
+      setDrawPts([...drag.pts]);
+      return;
+    }
     const r = repsRef.current.find((x) => x.id === drag.id);
     if (!r) return;
     const b = board.getBoundingClientRect();
     if (drag.mode === "move") {
-      r.x = Math.min(96, Math.max(4, ((e.clientX - b.left) / b.width) * 100 - drag.dx));
-      r.y = Math.min(94, Math.max(8, ((e.clientY - b.top) / b.height) * 100 - drag.dy));
+      // Clamp the shared offset, not each rep, so a group keeps its shape at the edges.
+      const o = drag.origins;
+      const clamp = (d: number, vals: number[], lo: number, hi: number) =>
+        Math.max(Math.min(0, Math.max(...vals.map((v) => lo - v))), Math.min(Math.max(0, Math.min(...vals.map((v) => hi - v))), d));
+      const dx = clamp(((e.clientX - drag.sx) / b.width) * 100, o.map((q) => q.x), 4, 96);
+      const dy = clamp(((e.clientY - drag.sy) / b.height) * 100, o.map((q) => q.y), 8, 94);
+      for (const q of o) {
+        const m = repsRef.current.find((x) => x.id === q.id);
+        if (m) { m.x = q.x + dx; m.y = q.y + dy; }
+      }
     } else if (drag.mode === "resize") {
       r.size = Math.max(55, Math.min(180, Math.round(drag.start + ((e.clientX - drag.sx) + (e.clientY - drag.sy)) * 0.45)));
     } else {
@@ -387,6 +514,12 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
       dragRef.current = null;
       return;
     }
+    if (drag.mode === "draw") {
+      dragRef.current = null;
+      setDrawPts([]);
+      if (drag.pts.length > 1 && toolRef.current) addStroke(drag.pts, toolRef.current);
+      return;
+    }
     const small = drag.mode === "move" && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6;
     const id = drag.id;
     const now = Date.now();
@@ -398,11 +531,17 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     if (isDbl) openLabelEditor(id);
   };
 
+  const onPointerCancel = () => {
+    dragRef.current = null;
+    setDrawPts([]);
+  };
+
   const onContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
-    const repEl = (e.target as Element).closest?.(".rep") as HTMLElement | null;
-    if (!repEl) return;
+    if ((e.target as Element).closest?.(".floatpal, .ctxmenu") || !boardRef.current) return;
+    const id = repIdAt(e, boardRef.current);
+    if (!id) return;
     e.preventDefault();
-    const id = +(repEl.dataset.id ?? 0);
+    if (e.ctrlKey) return; // Mac Ctrl+click is multi-select here
     setSel(id);
     const b = boardRef.current?.getBoundingClientRect();
     if (!b) return;
@@ -415,7 +554,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   /* ---------- Rep Box ---------- */
   const addReps = (kind: RepKind, color: string, x: number, y: number, count: number) => {
     pushHist();
-    const names: Record<RepKind, string> = { person: "Circle", child: "Square", neutral: "Triangle", object: "Diamond", line: "Line" };
+    const names: Record<RepKind, string> = { person: "Circle", child: "Square", neutral: "Triangle", object: "Diamond", line: "Line", arrow: "Arrow", text: "Text", emoji: "Emoji", image: "Image", stroke: "" };
     let last: Rep | null = null;
     const list = [...repsRef.current];
     for (let i = 0; i < count; i++) {
@@ -431,6 +570,39 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     if (last) setSel(last.id);
     setMoves((m) => m + 1);
     toast(`${count > 1 ? count + " reps" : last?.label} added — drag to place`);
+  };
+
+  /** Add one Tools-menu item near the middle of the board and select it. */
+  const addItem = (part: Pick<Rep, "kind" | "label"> & Partial<Rep>) => {
+    pushHist();
+    const n: Rep = {
+      id: ++seqRef.current, c: skin === "slate" ? "#FFFDF8" : INK,
+      x: 42 + Math.random() * 16, y: 42 + Math.random() * 16, rot: 0, size: 100, notes: "", ...part,
+    };
+    applyReps([...repsRef.current, n]);
+    setMoves((m) => m + 1);
+    return n;
+  };
+
+  const addStroke = (pts: [number, number][], t: "pen" | "brush") => {
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1]);
+    const x = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const y = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const p = pts.map((q) => [+(q[0] - x).toFixed(2), +(q[1] - y).toFixed(2)]);
+    // Not selected: the colour palette would cover the board between strokes.
+    addItem({ kind: "stroke", label: "", c: drawColor, x, y, glyph: JSON.stringify({ t, p }) });
+  };
+
+  const onPickImage = async (file?: File) => {
+    if (!file) return;
+    try {
+      const glyph = await fileToDataUrl(file);
+      setSel(addItem({ kind: "image", label: "Image", glyph }).id);
+      toast("Picture added — drag to place");
+    } catch {
+      toast("That file couldn't be opened as a picture");
+    }
   };
 
   const onBoxHeaderDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -477,7 +649,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     const me = selRep;
     if (!me) return [];
     return reps
-      .filter((o) => o.id !== me.id)
+      .filter((o) => o.id !== me.id && o.kind !== "text" && o.kind !== "stroke")
       .map((o) => {
         const dx = o.x - me.x;
         const dy = (o.y - me.y) * 1.55;
@@ -502,16 +674,40 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   const shownSnaps = snaps.length ? snaps : [{ name: "Beginning", state: reps } as Snapshot];
 
   const toolAction = (t: string) => {
+    if (t === "emoji") { setShowEmojis((v) => !v); return; }
     toggleTools(false);
+    setPicking(false);
+    setTool(null);
     if (t === "background") {
       const idx = SKINS.indexOf(skin);
       const nx = SKINS[(idx + 1) % SKINS.length];
       setSkin(nx);
       toast("Board background changed");
     } else if (t === "delete") deleteSel();
-    else if (t === "group") toast("Group: lasso-select reps, then Group (full app)");
-    else if (t === "ungroup") toast("Ungroup: select a group, then Ungroup (full app)");
-    else toast(`${t[0].toUpperCase() + t.slice(1)} tool — in the full app`);
+    else if (t === "group") groupAction();
+    else if (t === "ungroup") ungroupAction();
+    else if (t === "hand") {
+      setPanMode(!panMode);
+      toast(panMode ? "Hand off" : "Hand on — drag empty board to move it");
+    } else if (t === "shapes") {
+      setBoxMin(false);
+      setBoxPos({ x: 14, y: 14 });
+      toast("Pick a shape from the Reps box");
+    } else if (t === "text") {
+      const n = addItem({ kind: "text", label: "Text" });
+      setSel(n.id);
+      openLabelEditor(n.id);
+    } else if (t === "arrow") {
+      setSel(addItem({ kind: "arrow", label: "Arrow" }).id);
+      toast("Arrow added — drag to place, ⟳ to turn");
+    } else if (t === "image") fileRef.current?.click();
+    else if (t === "pen" || t === "brush") {
+      setSel(0);
+      setGroupSel([]);
+      setPanMode(false);
+      setDrawColor(skin === "slate" && drawColor === INK ? "#FFFDF8" : drawColor);
+      setTool(t);
+    }
   };
 
   const commitLabel = (save: boolean, value: string) => {
@@ -553,10 +749,21 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
                 aria-label="Tools"
                 style={toolsPos ? { position: "fixed", top: toolsPos.y, left: toolsPos.x } : undefined}
               >
-                <button data-tool="hand" onClick={() => toolAction("hand")}>✋ Hand <small>draw shapes</small></button>
+                <button data-tool="hand" onClick={() => toolAction("hand")}>✋ Hand <small>move board</small></button>
                 <button data-tool="text" onClick={() => toolAction("text")}>T Text</button>
                 <button data-tool="shapes" onClick={() => toolAction("shapes")}>⬜ Shapes</button>
-                <button data-tool="emoji" onClick={() => toolAction("emoji")}>🙂 Emoji</button>
+                <button data-tool="emoji" aria-expanded={showEmojis} onClick={() => toolAction("emoji")}>🙂 Emoji <small>{showEmojis ? "▾" : "▸"}</small></button>
+                {showEmojis && (
+                  <div className="emoji-grid" role="group" aria-label="Choose an emoji">
+                    {EMOJIS.map((m) => (
+                      <button key={m.n} title={m.n} aria-label={m.n} onClick={() => {
+                        setSel(addItem({ kind: "emoji", label: m.n, glyph: m.g }).id);
+                        toggleTools(false);
+                        toast(`${m.n} added — drag to place`);
+                      }}>{m.g}</button>
+                    ))}
+                  </div>
+                )}
                 <button data-tool="image" onClick={() => toolAction("image")}>🖼 Image</button>
                 <button data-tool="arrow" onClick={() => toolAction("arrow")}>➔ Arrow</button>
                 <button data-tool="pen" onClick={() => toolAction("pen")}>✎ Pen</button>
@@ -700,8 +907,29 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
               )}
             </div>
 
+            <input
+              ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden aria-label="Choose a picture"
+              onChange={(e) => { void onPickImage(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }}
+            />
+            {tool && (
+              <div className="modebar" role="toolbar" aria-label="Drawing">
+                <b>{tool === "pen" ? "✎ Pen" : "🖌 Brush"}</b>
+                {DRAW_COLORS.map((c) => (
+                  <button key={c} className={`sw${drawColor === c ? " on" : ""}`} style={{ background: c }} aria-label={`Draw in ${c}`} onClick={() => setDrawColor(c)} />
+                ))}
+                <button className="primary" onClick={() => setTool(null)}>Done</button>
+              </div>
+            )}
+            {picking && (
+              <div className="modebar" role="toolbar" aria-label="Group">
+                <span>Tap the items to group</span>
+                <button className="primary" disabled={groupSel.length < 2} onClick={groupAction}>Group {groupSel.length || ""}</button>
+                <button onClick={() => { setPicking(false); setGroupSel([]); }}>Cancel</button>
+              </div>
+            )}
+
             <div
-              className={`board ${skin}${blind ? " blind" : ""}${panMode ? " panning" : ""}${idle ? " idle" : ""}`}
+              className={`board ${skin}${blind ? " blind" : ""}${panMode ? " panning" : ""}${tool ? " drawing" : ""}${idle ? " idle" : ""}`}
               id="board"
               ref={boardRef}
               style={{ transform: `translate(${panX}px,${panY}px) scale(${zoomVal / 100})` }}
@@ -709,6 +937,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
+              onPointerCancel={onPointerCancel}
               onContextMenu={onContextMenu}
               onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }}
               onDrop={onBoardDrop}
@@ -716,17 +945,29 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
               {reps.map((r) => (
                 <div
                   key={r.id}
-                  className={`rep${r.id === sel ? " sel" : ""}`}
+                  className={`rep k-${r.kind}${r.id === sel ? " sel" : ""}${groupSel.includes(r.id) ? " picked" : ""}${selRep?.gid && r.gid === selRep.gid ? " mate" : ""}`}
                   data-id={r.id}
-                  style={{ left: `${r.x}%`, top: `${r.y}%` }}
+                  style={{ left: `${r.x}%`, top: `${r.y}%`, ...(r.kind === "stroke" ? glyphSize(r) : null) }}
                   tabIndex={0}
                   role="button"
-                  aria-label={r.label}
-                  onClick={() => setSel(r.id)}
+                  aria-label={r.label || "Drawing"}
+                  onClick={(e) => { if (!tool && !picking && !e.ctrlKey && !e.metaKey) setSel(r.id); }}
                 >
                   <span className="rot" data-rot={r.id} title="Drag or click to turn">⟳</span>
                   <span className="rsz" data-rsz={r.id} title="Drag to resize" />
-                  {r.kind === "line" ? (
+                  {isGlyphKind(r) ? (
+                    !(r.kind === "text" && editingId === r.id) && (
+                      <span
+                        className="fig"
+                        style={{
+                          ...(r.kind === "stroke" ? { width: "100%", height: "100%" } : glyphSize(r)),
+                          aspectRatio: "auto", borderRadius: 6, transform: `rotate(${r.rot}deg)`,
+                        }}
+                      >
+                        <RepGlyph r={r} />
+                      </span>
+                    )
+                  ) : r.kind === "line" ? (
                     <span
                       className="fig"
                       style={{
@@ -762,13 +1003,19 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
                         else if (e.key === "Escape") { e.preventDefault(); commitLabel(false, ""); }
                       }}
                     />
-                  ) : (
+                  ) : r.kind === "text" || !r.label ? null : (
                     <span className="lbl" onDoubleClick={(e) => { e.stopPropagation(); openLabelEditor(r.id); }}>{r.label}</span>
                   )}
                 </div>
               ))}
 
-              {selRep && (
+              {drawPts.length > 1 && tool && (
+                <svg className="drawlayer" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                  <path d={toPath(drawPts)} fill="none" stroke={drawColor} {...strokeStyle(tool)} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                </svg>
+              )}
+
+              {selRep && !picking && selRep.kind !== "emoji" && selRep.kind !== "image" && (
                 <div
                   className="floatpal"
                   id="floatPal"
@@ -820,8 +1067,8 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
                   <button data-act="back" onClick={() => { setCtx(null); sendBack(sel); }}>Send to back <span className="kbd">Ctrl+B</span></button>
                   <button data-act="viewas" onClick={() => { setCtx(null); toast(`Viewing as ${selRep?.label} — see Perspective preview`); document.querySelector(".persp")?.scrollIntoView({ behavior: "smooth", block: "center" }); }}>👁 View as this rep</button>
                   <div className="sep" />
-                  <button data-act="group" onClick={() => { setCtx(null); toast("Group: lasso-select reps, then Group (full app)"); }}>Group <span className="kbd">Ctrl+G</span></button>
-                  <button data-act="ungroup" onClick={() => { setCtx(null); toast("Ungroup: select a group, then Ungroup (full app)"); }}>Ungroup</button>
+                  <button data-act="group" onClick={() => { setCtx(null); groupAction(); }}>Group <span className="kbd">Ctrl+G</span></button>
+                  <button data-act="ungroup" onClick={() => { setCtx(null); ungroupAction(); }}>Ungroup</button>
                   <div className="sep" />
                   <button data-act="delete" onClick={() => { setCtx(null); deleteSel(); }}>Delete <span className="kbd">Del</span></button>
                 </div>
@@ -893,7 +1140,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
                   return (
                     <div key={o.id} className={`pfig${inCone ? "" : " off"}`}>
                       <span style={{ width: sz, height: sz, display: "block" }}>
-                        <TokenSvg kind={o.kind} color={o.c} />
+                        {isGlyphKind(o) ? <RepGlyph r={{ ...o, size: o.kind === "emoji" ? (sz / 52) * 100 : (sz / 170) * 100 }} /> : <TokenSvg kind={o.kind} color={o.c} />}
                       </span>
                       <span>{o.label.split(" ")[0]}</span>
                       <button className="go" onClick={() => setSel(o.id)}>{inCone ? "in view" : "edge"}</button>

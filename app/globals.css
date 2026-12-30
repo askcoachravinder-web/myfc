@@ -57,6 +57,14 @@ small{color:var(--muted)}
 .tools-panel[hidden]{display:none}
 .tools-panel button{display:flex;justify-content:space-between;align-items:center;width:100%;border:none;background:none;padding:8px 10px;border-radius:8px;text-align:left}
 .tools-panel button:hover{background:#F0F0EF}
+.tools-panel{max-height:calc(100vh - 80px);overflow-y:auto}
+.tools-panel .emoji-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;padding:4px 6px 8px}
+.tools-panel .emoji-grid button{justify-content:center;padding:5px 0;font-size:19px;line-height:1.2}
+.modebar{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:35;display:flex;align-items:center;gap:8px;padding:7px 12px;background:#fff;border:1px solid var(--line);border-radius:999px;box-shadow:var(--shadow);font-size:13px;white-space:nowrap}
+.modebar .sw{width:22px;height:22px;flex:none}
+.modebar button:disabled{opacity:.45;cursor:default}
+.board.drawing,.board.drawing .rep{cursor:crosshair}
+.drawlayer{position:absolute;inset:0;width:100%;height:100%;z-index:20;pointer-events:none}
 .tools-panel .sep{height:1px;background:var(--line);margin:6px 4px}
 .zoomwrap{align-items:center;gap:6px}
 .zoomwrap button{padding:6px 10px}
@@ -117,6 +125,11 @@ small{color:var(--muted)}
 .rep .fig.k-square{border-radius:20%}
 .rep .lbl{margin-top:3px;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:999px;padding:1px 8px;font-size:12px;font-weight:600;white-space:nowrap;z-index:3}
 .rep .lbl-edit{margin-top:3px;background:#fff;border:1.5px solid var(--accent);border-radius:8px;padding:2px 8px;font-size:12px;font-weight:600;text-align:center;z-index:30;cursor:text;width:120px;box-shadow:0 4px 14px rgba(43,38,32,.18)}
+.rep.k-stroke,.rep.k-stroke .fig{pointer-events:none}
+.rep.k-stroke .rot,.rep.k-stroke .rsz,.rep.k-stroke .lbl,.rep.k-stroke .lbl-edit{pointer-events:auto}
+.blind .rep .rep-text{visibility:hidden}
+.rep.mate .fig{outline:2px dashed var(--accent);outline-offset:3px}
+.rep.picked .fig{outline:3px dashed var(--accent);outline-offset:3px}
 .rep.sel .fig{outline:3px solid var(--accent);outline-offset:2px}
 .rep .rot{position:absolute;top:-24px;left:50%;margin-left:-10px;width:20px;height:20px;border-radius:50%;background:#fff;border:1px solid var(--accent);color:var(--accent);display:none;place-items:center;font-size:12px;z-index:5;cursor:grab;transition:opacity .35s ease}
 .floatpal{position:absolute;z-index:20;display:none;gap:4px;align-items:center;background:rgba(255,255,255,.97);border:1px solid var(--line);border-radius:6px;padding:6px 8px;box-shadow:var(--shadow);transform:translate(-50%,calc(-100% - 72px));transition:opacity .35s ease}

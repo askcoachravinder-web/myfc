@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { RepGlyph, glyphSize, isGlyphKind } from "@/components/RepGlyph";
 import { TokenSvg } from "@/components/TokenSvg";
 import {
   createSummaryLink,
@@ -158,7 +159,21 @@ function SummaryInner() {
           <p style={{ color: "var(--muted)" }}>Session: {title}</p>
           <div className="miniboard" style={{ minHeight: 280 }} aria-label="Final constellation board">
             {reps.map((r) =>
-              r.kind === "line" ? (
+              isGlyphKind(r) ? (
+                <div
+                  key={r.id}
+                  title={r.label || undefined}
+                  style={{
+                    position: "absolute",
+                    left: `${r.x}%`,
+                    top: `${r.y}%`,
+                    transform: `translate(-50%,-50%) rotate(${r.rot}deg)`,
+                    ...glyphSize(r),
+                  }}
+                >
+                  <RepGlyph r={r} />
+                </div>
+              ) : r.kind === "line" ? (
                 <div
                   key={r.id}
                   title={r.label}
