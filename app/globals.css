@@ -168,5 +168,25 @@ small{color:var(--muted)}
 .appnav a{color:var(--ink);text-decoration:none;font-weight:600;font-size:14px}
 .appnav a:hover{color:var(--accent)}
 .pagewrap{max-width:1240px;margin:0 auto;padding:28px 20px 60px}
+/* ---- full-bleed room shell (Direction A step 1) ---- */
+.appnav{height:48px}
+.roomwrap{max-width:none;margin:0;padding:0;height:calc(100dvh - 48px)}
+.roomwrap .app{border:0;border-radius:0;box-shadow:none;height:100%;display:flex;flex-direction:column}
+.roomwrap .topbar,.roomwrap .subbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+.roomwrap .topbar>*,.roomwrap .subbar>*{flex-shrink:0}
+.roomwrap .subbar .sess{white-space:nowrap}
+.appnav a,.appnav b.logo{white-space:nowrap}
+.roomwrap .work{flex:1;min-height:0;grid-template-rows:minmax(0,1fr)}
+.roomwrap .drawer,.roomwrap .stage{min-height:0}
+.roomwrap .stage{padding:0}
+.roomwrap .board{width:100%;height:100%;aspect-ratio:auto;border-radius:0;box-shadow:none}
+.roomwrap .drawer{max-height:none;height:100%}
+@media(max-width:1000px){
+  .roomwrap{height:auto}
+  .roomwrap .app{height:auto}
+  .roomwrap .work{flex:none}
+  .roomwrap .board{height:auto;aspect-ratio:1.55;width:100%}
+  .roomwrap .drawer{height:auto}
+}
 .card-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;margin-top:18px}
 .field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}

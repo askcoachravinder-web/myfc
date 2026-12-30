@@ -501,7 +501,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   };
 
   return (
-    <section className="screen on" style={{ paddingTop: 18 }}>
+    <section className="screen on roomwrap">
       <div className="app">
         {/* navbar — Let's Constellate order for switchers */}
         <div className="topbar">
@@ -911,10 +911,6 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
           <small style={{ marginLeft: "auto" }}>Tip: try “See as Mother”, turn her toward Daughter, then snapshot.</small>
         </div>
       </div>
-
-      <p>
-        <small>Mockup controls are live: drag reps, drag the ⟳ handle above a selected rep to turn them, use ←/→ keys. Nothing leaves this page.</small>
-      </p>
 
       {showGround && (
         <div className="overlay on" id="ground" role="dialog" aria-label="Grounding break">
