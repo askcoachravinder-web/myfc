@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import {
   createRoom,
   createRoomInCloud,
-  defaultReps,
   deleteRoomFromCloud,
   deleteRoomLocal,
   fetchCloudRooms,
@@ -59,7 +58,7 @@ export default function DashboardPage() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (signedIn) {
-      const defaults = { reps: defaultReps(), snaps: [], moves: 0, sessNotes: "", skin: "linen" };
+      const defaults = { reps: [], snaps: [], moves: 0, sessNotes: "", skin: "linen" };
       const cloudId = await createRoomInCloud(title, client, intention, defaults);
       if (cloudId) {
         const idx: RoomIndex = {

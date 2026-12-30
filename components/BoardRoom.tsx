@@ -5,7 +5,6 @@ import Link from "next/link";
 import { TokenSvg } from "@/components/TokenSvg";
 import {
   COLORS,
-  defaultReps,
   endRoomInCloud,
   isCloudRoomId,
   listRooms,
@@ -35,8 +34,8 @@ type Drag =
   | { mode: "pan"; sx: number; sy: number; px: number; py: number };
 
 export default function BoardRoom({ roomId }: { roomId: string }) {
-  const [reps, setRepsState] = useState<Rep[]>(() => defaultReps());
-  const [sel, setSel] = useState<number>(1);
+  const [reps, setRepsState] = useState<Rep[]>([]);
+  const [sel, setSel] = useState<number>(0);
   const [snaps, setSnaps] = useState<Snapshot[]>([]);
   const [moves, setMoves] = useState(0);
   const [blind, setBlind] = useState(false);
@@ -101,12 +100,13 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   useEffect(() => {
     const saved = loadRoom(roomId);
     if (saved) {
-      applyReps(saved.reps.length ? saved.reps : defaultReps());
+      // Respect saved state exactly — an emptied board stays empty.
+      applyReps(saved.reps ?? []);
       setSnaps(saved.snaps || []);
       setMoves(saved.moves || 0);
       setSessNotes(saved.sessNotes || "");
       setSkin(saved.skin || "linen");
-      setSel(saved.reps[0]?.id ?? 1);
+      setSel(0);
     }
     setLoaded(true);
     let cancelled = false;
@@ -115,12 +115,12 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
       const localIdx = listRooms().find((r) => r.id === roomId);
       const localTs = localIdx ? new Date(localIdx.updatedAt).getTime() : 0;
       if (new Date(cloud.updatedAt).getTime() > localTs) {
-        applyReps(cloud.data.reps?.length ? cloud.data.reps : defaultReps());
+        applyReps(Array.isArray(cloud.data.reps) ? cloud.data.reps : []);
         setSnaps(cloud.data.snaps || []);
         setMoves(cloud.data.moves || 0);
         setSessNotes(cloud.data.sessNotes || "");
         setSkin(cloud.data.skin || "linen");
-        setSel(cloud.data.reps?.[0]?.id ?? 1);
+        setSel(0);
       }
       // Server-side live session: resume the clock from started_at (refresh-safe).
       if (cloud.status === "live" && cloud.startedAt) {
@@ -221,10 +221,11 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   }, [applyReps, pushHist]);
 
   const deleteSel = useCallback(() => {
+    if (!repsRef.current.some((x) => x.id === selRef.current)) return;
     pushHist();
     const next = repsRef.current.filter((x) => x.id !== selRef.current);
     applyReps(next);
-    setSel(next[0]?.id ?? 0);
+    setSel(0);
     setMoves((m) => m + 1);
     toast("Representative removed");
   }, [applyReps, pushHist, toast]);
@@ -282,12 +283,17 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     if (e.button !== 0) return;
     const board = boardRef.current;
     if (!board) return;
+    // Palette / context menu live inside the board: never deselect from them.
+    if ((e.target as Element).closest?.(".floatpal, .ctxmenu")) return;
     const repEl = (e.target as Element).closest?.(".rep") as HTMLElement | null;
     if (!repEl) {
       if (panMode) {
         dragRef.current = { mode: "pan", sx: e.clientX, sy: e.clientY, px: panX, py: panY };
         board.setPointerCapture(e.pointerId);
         e.preventDefault();
+      } else {
+        // Tap/click on empty board: drop selection (palette hides with selRep).
+        setSel(0);
       }
       return;
     }
@@ -347,6 +353,8 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     const drag = dragRef.current;
     if (!drag) return;
     if (drag.mode === "pan") {
+      // A tap (not a pan drag) on empty board also deselects.
+      if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6) setSel(0);
       dragRef.current = null;
       return;
     }

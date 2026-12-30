@@ -116,7 +116,7 @@ function SummaryInner() {
     }
   };
 
-  const reps = data?.reps?.length ? data.reps : defaultReps();
+  const reps = data ? data.reps ?? [] : defaultReps();
   const snaps = useMemo(() => {
     if (data?.snaps?.length) return data.snaps;
     return [{ name: "Beginning", state: reps }];

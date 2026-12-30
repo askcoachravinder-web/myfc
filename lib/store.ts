@@ -317,7 +317,7 @@ export function createRoom(title: string, client: string, intention: string): Ro
   };
   saveRoomIndex([room, ...listRooms()]);
   saveRoom(room.id, {
-    reps: defaultReps(),
+    reps: [],
     snaps: [],
     moves: 0,
     sessNotes: "",
