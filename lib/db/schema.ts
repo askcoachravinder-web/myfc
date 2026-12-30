@@ -74,6 +74,7 @@ export const verification = pgTable("verification", {
 export const sessions = pgTable("sessions", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+  title: text("title"),
   clientLabel: text("client_label"),
   intention: text("intention"),
   status: text("status").notNull().default("prep"), // prep | live | ended

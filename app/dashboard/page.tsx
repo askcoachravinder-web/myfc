@@ -3,7 +3,17 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createRoom, listRooms, type RoomIndex } from "@/lib/store";
+import {
+  createRoom,
+  createRoomInCloud,
+  defaultReps,
+  fetchCloudRooms,
+  listRooms,
+  saveRoom,
+  saveRoomIndex,
+  type RoomIndex,
+} from "@/lib/store";
+import { useSession } from "@/lib/auth-client";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -12,6 +22,8 @@ export default function DashboardPage() {
   const [client, setClient] = useState("");
   const [intention, setIntention] = useState("");
   const [user, setUser] = useState<string>("");
+  const { data: session } = useSession();
+  const signedIn = Boolean(session?.user);
 
   useEffect(() => {
     setRooms(listRooms());
@@ -22,8 +34,45 @@ export default function DashboardPage() {
     }
   }, []);
 
-  const submit = (e: React.FormEvent) => {
+  // Signed in: merge cloud rooms (Neon) over local copies; cloud wins per room.
+  useEffect(() => {
+    if (!signedIn) return;
+    let cancelled = false;
+    fetchCloudRooms().then((cloud) => {
+      if (cancelled || !cloud) return;
+      setRooms((prev) => {
+        const byId = new Map(prev.map((r) => [r.id, r]));
+        for (const r of cloud) byId.set(r.id, r);
+        return [...byId.values()].sort(
+          (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+        );
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [signedIn]);
+
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (signedIn) {
+      const defaults = { reps: defaultReps(), snaps: [], moves: 0, sessNotes: "", skin: "linen" };
+      const cloudId = await createRoomInCloud(title, client, intention, defaults);
+      if (cloudId) {
+        const idx: RoomIndex = {
+          id: cloudId,
+          title: title || "Family",
+          client,
+          intention,
+          updatedAt: new Date().toISOString(),
+        };
+        saveRoomIndex([idx, ...listRooms().filter((r) => r.id !== cloudId)]);
+        saveRoom(cloudId, defaults);
+        router.push(`/room?id=${cloudId}`);
+        return;
+      }
+      // Cloud unavailable — fall through to local creation.
+    }
     const room = createRoom(title, client, intention);
     router.push(`/room?id=${room.id}`);
   };
@@ -32,8 +81,10 @@ export default function DashboardPage() {
     <main className="pagewrap">
       <h1 className="serif" style={{ fontSize: 36 }}>Your rooms</h1>
       <p style={{ color: "var(--muted)" }}>
-        {user ? `Signed in as ${user} · ` : ""}
-        Sessions are saved in this browser in the MVP build — accounts and cloud sync come with the database phase.
+        {session?.user?.email || user ? `Signed in as ${session?.user?.email || user} · ` : ""}
+        {signedIn
+          ? "Rooms sync to your account and this browser."
+          : "Sessions are saved in this browser — sign in to sync rooms across devices."}
       </p>
 
       <form onSubmit={submit} className="card" style={{ maxWidth: 560, marginTop: 18 }}>

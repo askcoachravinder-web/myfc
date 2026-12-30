@@ -80,6 +80,81 @@ export function saveRoom(id: string, data: RoomData) {
     r.id === id ? { ...r, updatedAt: new Date().toISOString() } : r
   );
   saveRoomIndex(rooms);
+  // Cloud autosave (database phase): localStorage stays the instant/offline
+  // backstop; signed-in cloud rooms also sync to Neon, debounced.
+  scheduleCloudSync(id, data);
+}
+
+/* ---------- Cloud sync (Neon via /api/rooms; signed-in users only) ---------- */
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const isCloudRoomId = (id: string) => UUID_RE.test(id);
+
+const cloudTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function scheduleCloudSync(id: string, data: RoomData) {
+  if (!isCloudRoomId(id) || typeof window === "undefined") return;
+  const existing = cloudTimers.get(id);
+  if (existing) clearTimeout(existing);
+  cloudTimers.set(
+    id,
+    setTimeout(() => {
+      cloudTimers.delete(id);
+      fetch(`/api/rooms/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ boardState: data }),
+      }).catch(() => {
+        // Offline / signed out / DB down: localStorage copy remains authoritative locally.
+      });
+    }, 1200)
+  );
+}
+
+export async function fetchCloudRooms(): Promise<RoomIndex[] | null> {
+  try {
+    const res = await fetch("/api/rooms");
+    if (!res.ok) return null;
+    const body = await res.json();
+    return Array.isArray(body.rooms) ? body.rooms : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function createRoomInCloud(
+  title: string,
+  client: string,
+  intention: string,
+  boardState: RoomData
+): Promise<string | null> {
+  try {
+    const res = await fetch("/api/rooms", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: title || "Family", clientLabel: client, intention, boardState }),
+    });
+    if (!res.ok) return null;
+    const body = await res.json();
+    return typeof body.id === "string" ? body.id : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function loadRoomFromCloud(
+  id: string
+): Promise<{ data: RoomData; updatedAt: string } | null> {
+  if (!isCloudRoomId(id)) return null;
+  try {
+    const res = await fetch(`/api/rooms/${id}`);
+    if (!res.ok) return null;
+    const body = await res.json();
+    if (!body.boardState || typeof body.boardState !== "object") return null;
+    return { data: body.boardState as RoomData, updatedAt: body.updatedAt };
+  } catch {
+    return null;
+  }
 }
 
 export function createRoom(title: string, client: string, intention: string): RoomIndex {

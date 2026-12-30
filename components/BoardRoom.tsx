@@ -6,7 +6,9 @@ import { TokenSvg } from "@/components/TokenSvg";
 import {
   COLORS,
   defaultReps,
+  listRooms,
   loadRoom,
+  loadRoomFromCloud,
   saveRoom,
   type Rep,
   type RepKind,
@@ -91,7 +93,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
 
   const selRep = reps.find((r) => r.id === sel);
 
-  /* ---------- load + autosave (localStorage persistence per room) ---------- */
+  /* ---------- load + autosave (localStorage instant paint; cloud hydrates if newer) ---------- */
   useEffect(() => {
     const saved = loadRoom(roomId);
     if (saved) {
@@ -103,6 +105,23 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
       setSel(saved.reps[0]?.id ?? 1);
     }
     setLoaded(true);
+    let cancelled = false;
+    loadRoomFromCloud(roomId).then((cloud) => {
+      if (cancelled || !cloud) return;
+      const localIdx = listRooms().find((r) => r.id === roomId);
+      const localTs = localIdx ? new Date(localIdx.updatedAt).getTime() : 0;
+      if (new Date(cloud.updatedAt).getTime() > localTs) {
+        applyReps(cloud.data.reps?.length ? cloud.data.reps : defaultReps());
+        setSnaps(cloud.data.snaps || []);
+        setMoves(cloud.data.moves || 0);
+        setSessNotes(cloud.data.sessNotes || "");
+        setSkin(cloud.data.skin || "linen");
+        setSel(cloud.data.reps?.[0]?.id ?? 1);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId]);
 

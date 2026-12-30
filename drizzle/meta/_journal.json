@@ -8,6 +8,13 @@
       "when": 1798599154023,
       "tag": "0000_public_black_panther",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798603323196,
+      "tag": "0001_optimal_sentinel",
+      "breakpoints": true
     }
   ]
 }
