@@ -19,5 +19,9 @@
   ],
   "observability": {
     "enabled": true
-  }
+  },
+  "routes": [
+    { "pattern": "myfc.work", "custom_domain": true },
+    { "pattern": "www.myfc.work", "custom_domain": true }
+  ]
 }

@@ -1,6 +1,6 @@
 # MyFC — Systemic Constellations: Requirements (v1)
 
-**Name:** MyFC (My Family Constellation) — locked. **Domain: myfc.tech** (checked 29 Dec 2026 via RDAP: unregistered/available; myfc.online, myfc.com, myfc.co.in, myfc.app are taken). Buy myfc.tech at kickoff; myfc.io is the optional defensive buy.
+**Name:** MyFC (My Family Constellation) — locked. **Domain: myfc.work** (registered 30 Dec 2026 via Cloudflare Registrar, $10.20/yr flat. myfc.tech was abandoned: the .tech registry prices 4-letter 'myfc' as premium — $62.70 yr1 / $250.20/yr renewal. myfc.com is registered (2000, dormant), .online/.co.in/.app taken.)
 **Decisions locked (29 Dec 2026):** (1) Facilitator-led, screen-share model for v1 (like Let's Constellate — only the facilitator moves pieces; clients join the video call, no account). (2) 2D top-down board + per-representative *perspective preview* ("what this token sees"). (3) **Representatives are abstract geometric tokens** (circles, squares, diamonds — including in the mockup), not human figures/silhouettes; a commissioned custom token set is a Phase-2 brand asset. (4) **India-first hosting** at launch (Mumbai region), global later.
 
 ## 1. Problem & opportunity
@@ -124,7 +124,7 @@ Activation: ≥40% of signups start a first session · % sessions ended with ≥
 
 ## 10. Decisions log (29 Dec 2026) & remaining open questions
 
-**Decided:** (1) Name **MyFC**, domain **myfc.tech** (available; .online/.com/.co.in/.app taken). (2) Pricing: Free trial + Wallet $5 top-up (actual minutes, never expires) + **Pro $7/mo** launch — numbers in §8. (3) **No human figures** — abstract geometric tokens (circle/square/diamond/triangle) in v1; commissioned custom abstract token set in Phase 2. (4) **India hosting first** (Mumbai), global later; Razorpay at launch, Stripe for global.
+**Decided:** (1) Name **MyFC**, domain **myfc.work** (registered 30 Dec 2026, $10.20/yr; myfc.tech is a registry-premium name at $250.20/yr renewal — avoided). (2) Pricing: Free trial + Wallet $5 top-up (actual minutes, never expires) + **Pro $7/mo** launch — numbers in §8. (3) **No human figures** — abstract geometric tokens (circle/square/diamond/triangle) in v1; commissioned custom abstract token set in Phase 2. (4) **India hosting first** (Mumbai), global later; Razorpay at launch, Stripe for global.
 
 **Still open:**
 1. Genogram intake (family-tree form → pre-built board) in v1, or Phase 2?

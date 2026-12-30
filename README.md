@@ -6,7 +6,7 @@ palette above the selected rep, per-rep perspective preview, guided phase rail, 
 story + client summary.
 
 **Stack:** Next.js (App Router, TypeScript) on **Cloudflare Workers via OpenNext + Wrangler**.
-Domain: **myfc.tech** (to register). Pricing: free trial + $5 Wallet (pay-per-minute) + Pro $7/mo.
+Domain: **myfc.work** (registered 30 Dec 2026 via Cloudflare Registrar, $10.20/yr flat; myfc.tech was avoided — the registry prices it as a premium name, $62.70 yr1 / $250.20/yr renewal). Pricing: free trial + $5 Wallet (pay-per-minute) + Pro $7/mo.
 Hosting/data plan: Workers edge + Neon Postgres Singapore (database phase).
 
 ## Run / deploy

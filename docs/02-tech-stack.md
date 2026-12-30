@@ -19,7 +19,7 @@ Stack principle: **one language (TypeScript) end to end, boring proven parts, bo
 | Export | Board JSON → PNG via Fabric `toDataURL`; PDF via `@react-pdf`/print CSS from summary page | Summary page is the PDF source of truth |
 | Email | **Resend** (transactional: verify, magic link, summary-sent) | Simple API, good deliverability |
 | Hosting | **Cloudflare Workers via OpenNext (decided 29 Dec 2026)** — Next.js deployed to Workers (`@opennextjs/cloudflare` adapter, `nodejs_compat`); **Hyperdrive → Neon Postgres Singapore** (`pg` driver, Neon pooling off — Hyperdrive pools); R2 incremental cache + exports; Cloudflare DNS/CDN | $5/mo Workers Paid flat (10M requests incl.) beats Vercel Pro $20; Workers execute near users (Mumbai PoP for India) and global expansion is automatic edge, no new regions to provision. DB hop Mumbai-edge→Singapore ~35–45 ms, only on autosave/API calls (board is client-side). Own the adapter config (`wrangler.jsonc`, `open-next.config.ts`); mind Workers limits (128 MB isolate, 30s CPU default/5 min max — fine for our thin API; keep PDF/PNG client-side). Data rests in Singapore — disclose in privacy policy (DPDP-permitted); India-only residency later = new Neon project + dump/restore migration. |
-| Domain | **myfc.tech** (RDAP: available 29 Dec 2026) | .online/.com/.co.in/.app taken; .io available as defensive buy |
+| Domain | **myfc.work** (registered 30 Dec 2026 via Cloudflare Registrar, $10.20/yr flat) | myfc.tech avoided (registry-premium: $62.70 yr1 / $250.20/yr); .com registered 2000 (dormant), .online/.co.in/.app taken |
 | Analytics/observability | Privacy-respecting analytics (Plausible/Umami) + Sentry (errors, board content scrubbed) | GDPR posture: never send board JSON/content to analytics |
 | Testing | **Vitest** (unit: board ops, perspective calc, billing) + **Playwright** (signup→board→export E2E) | Board interactions are the risk — test them |
 | Realtime (Phase 2) | **Liveblocks** (presence + storage sync) | Drop-in co-editing later without CRDT homebrew |
@@ -93,7 +93,7 @@ credit_ledger(id, user_id, delta_minutes, reason, ref, created_at)  -- auditable
 | **Cloudflare R2** (exports/images) | 10 GB storage, 1M writes, 10M reads/mo, **egress free** | $0.0185/GB-mo beyond | $0 for a long time (1,000 PNG exports ≈ 1 GB) |
 | **Resend** (email) | 3,000 emails/mo (100/day cap) | Pro $20/mo for 50,000 | $0 until ~1,500 sessions/mo |
 | **Sentry** (errors) | Free Developer: 1 user, 5,000 errors/mo | Team $26/mo | $0 solo; $26 when a 2nd dev joins |
-| **Domain myfc.tech** | — | Annual registration (budget ≤ ~$50/yr worst case, amortise ~$4/mo) | Yearly, not monthly |
+| **Domain myfc.work** | — | $10.20/yr flat at Cloudflare Registrar (no premium tier) | Yearly, not monthly |
 | **Razorpay** (payments, not hosting) | — | ~2% per transaction | $0.14 per $7 Pro sale (vs Stripe $0.50) |
 
 **Scenarios:**
