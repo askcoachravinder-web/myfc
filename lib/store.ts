@@ -169,7 +169,15 @@ export async function deleteRoomFromCloud(id: string): Promise<boolean> {
 
 export async function loadRoomFromCloud(
   id: string
-): Promise<{ data: RoomData; updatedAt: string; status?: string; startedAt?: string | null } | null> {
+): Promise<{
+  data: RoomData;
+  updatedAt: string;
+  status?: string;
+  startedAt?: string | null;
+  title?: string;
+  client?: string;
+  intention?: string;
+} | null> {
   if (!isCloudRoomId(id)) return null;
   try {
     const res = await fetch(`/api/rooms/${id}`);
@@ -181,6 +189,9 @@ export async function loadRoomFromCloud(
       updatedAt: body.updatedAt,
       status: body.status,
       startedAt: body.startedAt ?? null,
+      title: body.title,
+      client: body.client,
+      intention: body.intention,
     };
   } catch {
     return null;
@@ -218,6 +229,81 @@ export async function endRoomInCloud(id: string, liveSeconds: number): Promise<v
     });
   } catch {
     // Best effort: summary still opens; a retry of End is idempotent server-side.
+  }
+}
+
+/* ---------- Summary share links (cloud rooms, ended sessions) ---------- */
+
+export interface SummaryLinkState {
+  active: boolean;
+  status: string;
+  /** Absolute URL when active. */
+  url: string | null;
+}
+
+export async function getSummaryLink(id: string): Promise<SummaryLinkState | null> {
+  if (!isCloudRoomId(id)) return null;
+  try {
+    const res = await fetch(`/api/rooms/${id}/summary-link`);
+    if (!res.ok) return null;
+    const body = await res.json();
+    return {
+      active: Boolean(body.active),
+      status: body.status ?? "",
+      url: body.url ? `${window.location.origin}${body.url}` : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Create (or return the active) client share link. Null when unavailable. */
+export async function createSummaryLink(id: string): Promise<string | null> {
+  if (!isCloudRoomId(id)) return null;
+  try {
+    const res = await fetch(`/api/rooms/${id}/summary-link`, { method: "POST" });
+    if (!res.ok) return null;
+    const body = await res.json();
+    return body.url ? `${window.location.origin}${body.url}` : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function revokeSummaryLink(id: string): Promise<boolean> {
+  if (!isCloudRoomId(id)) return false;
+  try {
+    const res = await fetch(`/api/rooms/${id}/summary-link`, { method: "DELETE" });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export interface PublicSummary {
+  title: string;
+  client: string;
+  intention: string;
+  endedAt: string | null;
+  boardState: RoomData;
+}
+
+/** Public client summary by share token (no account needed). Null if invalid/revoked. */
+export async function fetchPublicSummary(token: string): Promise<PublicSummary | null> {
+  try {
+    const res = await fetch(`/api/summary/${encodeURIComponent(token)}`);
+    if (!res.ok) return null;
+    const body = await res.json();
+    if (!body.boardState || typeof body.boardState !== "object") return null;
+    return {
+      title: body.title || "Family",
+      client: body.client || "",
+      intention: body.intention || "",
+      endedAt: body.endedAt ?? null,
+      boardState: body.boardState as RoomData,
+    };
+  } catch {
+    return null;
   }
 }
 

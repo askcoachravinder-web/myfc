@@ -591,7 +591,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
           )}
           <span className="row fitrow" style={{ marginLeft: "auto" }}>
             <button id="btnGround" onClick={() => setShowGround(true)}>Grounding</button>
-            <Link href="/summary">
+            <Link href={`/summary?id=${roomId}`}>
               <button
                 className="ghost"
                 onClick={() => {
