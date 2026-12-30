@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { RepGlyph, glyphSize, isGlyphKind } from "@/components/RepGlyph";
@@ -15,15 +15,23 @@ import {
   loadRoom,
   loadRoomFromCloud,
   revokeSummaryLink,
+  saveClosingInCloud,
+  saveClosingLocal,
   type RoomData,
 } from "@/lib/store";
+import { movementStory, snapName } from "@/lib/story";
 
 function SummaryInner() {
   const params = useSearchParams();
   const token = params.get("t");
   const [data, setData] = useState<RoomData | null>(null);
-  const [title, setTitle] = useState("Family");
-  const [intention, setIntention] = useState("Find my place with Mum");
+  const [title, setTitle] = useState("");
+  const [intention, setIntention] = useState("");
+  const [closing, setClosing] = useState("");
+  const [closingState, setClosingState] = useState<"" | "saving" | "saved" | "local" | "failed">("");
+  const closingPending = useRef<{ id: string; text: string } | null>(null);
+  const closingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closingTouched = useRef(false);
   const [roomId, setRoomId] = useState<string | null>(null);
   const [publicFailed, setPublicFailed] = useState(false);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
@@ -42,6 +50,7 @@ function SummaryInner() {
         setTitle(pub.title);
         if (pub.intention) setIntention(pub.intention);
         setData(pub.boardState);
+        setClosing(pub.boardState.closing ?? "");
       });
       return;
     }
@@ -53,18 +62,25 @@ function SummaryInner() {
       setRoomId(room.id);
       setTitle(room.title);
       if (room.intention) setIntention(room.intention);
-      setData(loadRoom(room.id));
-    } else if (id && isCloudRoomId(id)) {
-      // Signed in on another device: no local copy — load from Neon.
-      setRoomId(id);
-      loadRoomFromCloud(id).then((cloud) => {
+      const local = loadRoom(room.id);
+      setData(local);
+      setClosing(local?.closing ?? "");
+    }
+    const openId = room?.id ?? id;
+    if (openId && isCloudRoomId(openId)) {
+      const localTs = room && loadRoom(openId) ? new Date(room.updatedAt).getTime() : 0;
+      loadRoomFromCloud(openId).then((cloud) => {
         if (!cloud) return;
         if (cloud.title) setTitle(cloud.title);
         if (cloud.intention) setIntention(cloud.intention);
-        setData(cloud.data);
+        // Show what the client will get: the cloud copy, unless this browser is ahead of it.
+        if (new Date(cloud.updatedAt).getTime() > localTs) setData(cloud.data);
+        if (!closingTouched.current && cloud.data.closing !== undefined) setClosing(cloud.data.closing);
       });
     }
-    if (!data && !room && !id) {
+    if (!room && !id) {
+      setTitle("Sample session");
+      setIntention("Find my place with Mum");
       setData({ reps: defaultReps(), snaps: [], moves: 0, sessNotes: "", skin: "linen" });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -78,6 +94,26 @@ function SummaryInner() {
       if (link?.active) setShareUrl(link.url);
     });
   }, [token, roomId]);
+
+  const flushClosing = async () => {
+    if (closingTimer.current) clearTimeout(closingTimer.current);
+    const job = closingPending.current;
+    if (!job) return;
+    closingPending.current = null;
+    const local = saveClosingLocal(job.id, job.text);
+    const cloud = await saveClosingInCloud(job.id, job.text);
+    if (!closingPending.current) setClosingState(cloud ? "saved" : local ? "local" : "failed");
+  };
+
+  const onClosingChange = (text: string) => {
+    setClosing(text);
+    closingTouched.current = true;
+    if (!roomId) return;
+    closingPending.current = { id: roomId, text };
+    setClosingState("saving");
+    if (closingTimer.current) clearTimeout(closingTimer.current);
+    closingTimer.current = setTimeout(() => void flushClosing(), 800);
+  };
 
   const onCreateShareLink = async () => {
     if (!roomId) return;
@@ -124,7 +160,8 @@ function SummaryInner() {
     }
   };
 
-  const reps = data ? data.reps ?? [] : defaultReps();
+  const reps = data?.reps ?? [];
+  const story = useMemo(() => movementStory(data?.snaps ?? [], data?.reps ?? []), [data]);
   const snaps = useMemo(() => {
     if (data?.snaps?.length) return data.snaps;
     return [{ name: "Beginning", state: reps }];
@@ -153,10 +190,10 @@ function SummaryInner() {
       <div className="sumgrid">
         <div className="card">
           <small style={{ fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--accent)" }}>
-            Session summary · shareable, no account needed
+            Session summary
           </small>
-          <h2 className="serif" style={{ fontSize: 34, margin: "6px 0" }}>“{intention}”</h2>
-          <p style={{ color: "var(--muted)" }}>Session: {title}</p>
+          <h2 className="serif" style={{ fontSize: 34, margin: "6px 0" }}>{intention ? `“${intention}”` : title || "Your session"}</h2>
+          {intention && title && <p style={{ color: "var(--muted)" }}>Session: {title}</p>}
           <div className="miniboard" style={{ minHeight: 280 }} aria-label="Final constellation board">
             {reps.map((r) =>
               isGlyphKind(r) ? (
@@ -206,19 +243,43 @@ function SummaryInner() {
               )
             )}
           </div>
-          <h3 className="serif" style={{ marginTop: 18 }}>Closing words from your facilitator</h3>
-          <p>“Notice how your place didn’t move as far as you expected — it was Mum who turned. Carry that image with you this week, and we’ll look again at what has settled.”</p>
-          {data?.sessNotes ? (
-            <>
-              <h3 className="serif">Facilitator notes</h3>
-              <p style={{ color: "var(--muted)" }}>{data.sessNotes}</p>
-            </>
+          {closing.trim() && (
+            <div className={token ? undefined : "printonly"}>
+              <h3 className="serif" style={{ marginTop: 18 }}>Closing words from your facilitator</h3>
+              <p style={{ whiteSpace: "pre-wrap" }}>{closing}</p>
+            </div>
+          )}
+          {!token && roomId && (
+            <div className="noprint" style={{ margin: "18px 0" }}>
+              <label htmlFor="closing"><h3 className="serif" style={{ margin: 0 }}>Your closing words</h3></label>
+              <textarea
+                id="closing" rows={4} maxLength={4000} style={{ marginTop: 8 }}
+                placeholder="A few words for your client to take with them"
+                value={closing}
+                onChange={(e) => onClosingChange(e.target.value)}
+                onBlur={() => void flushClosing()}
+              />
+              <small role="status">
+                {closingState === "saving" ? "Saving…"
+                  : closingState === "saved" ? "Saved. Your client sees this on their link."
+                  : closingState === "local" ? "Saved in this browser only. Sign in to show it on a client link."
+                  : closingState === "failed" ? "Not saved. Check your connection and sign-in, then type again."
+                  : "Your client sees this. Leave it empty to hide the section."}
+              </small>
+            </div>
+          )}
+          {!token && data?.sessNotes ? (
+            <div className="noprint">
+              <h3 className="serif">Your private notes</h3>
+              <p style={{ color: "var(--muted)", whiteSpace: "pre-wrap" }}>{data.sessNotes}</p>
+              <p><small>Only you see these. They are not on the client link or the printout.</small></p>
+            </div>
           ) : null}
-          <div className="row">
+          <div className="row noprint">
             <button className="primary" onClick={() => window.print()}>Print / Save PDF</button>
             {!token && (
               <>
-                <Link href="/room">
+                <Link href={roomId ? `/room?id=${roomId}` : "/room"}>
                   <button>← Back to board</button>
                 </Link>
                 <Link href="/dashboard">
@@ -229,7 +290,7 @@ function SummaryInner() {
           </div>
           {!token && (
             <div
-              className="card"
+              className="card noprint"
               style={{ marginTop: 16, background: "var(--card-alt, transparent)" }}
               aria-label="Client share link"
             >
@@ -293,18 +354,23 @@ function SummaryInner() {
           )}
         </div>
         <div>
-          <div className="card">
-            <h3 className="serif">How the constellation moved</h3>
-            <ul className="log">
-              <li><b>Beginning</b> — Daughter placed far from Mother, facing away.</li>
-              <li><b>Set up</b> — Mother turned toward Grandmother; tension reported.</li>
-              <li><b>Turning point</b> — Mother turned to face Daughter; Daughter moved one step closer.</li>
-              <li><b>Resolution</b> — Father moved beside Mother; Daughter centred, facing them both.</li>
-            </ul>
-            <p>
-              <small>Generated from the session snapshot story — facts only, interpretation stays with your facilitator.</small>
-            </p>
-          </div>
+          {(story.length > 0 || !token) && (
+            <div className="card">
+              <h3 className="serif">How the constellation moved</h3>
+              {story.length ? (
+                <>
+                  <ul className="log">
+                    {story.map((s, i) => (
+                      <li key={i}><b>{snapName(s.name)}</b> — {s.facts.join(". ")}.</li>
+                    ))}
+                  </ul>
+                  <p><small>Taken from the snapshots: what changed place or turned, without interpretation.</small></p>
+                </>
+              ) : (
+                <p><small>No snapshots in this session. Take one at each step on the board and the movements are listed here.</small></p>
+              )}
+            </div>
+          )}
           <div className="card" style={{ marginTop: 16 }}>
             <h3 className="serif">Snapshot story</h3>
             <div className="snaps" style={{ marginTop: 10 }}>
@@ -315,19 +381,10 @@ function SummaryInner() {
                       <i key={r.id} style={{ left: `${r.x}%`, top: `${r.y}%`, background: r.c }} />
                     ))}
                   </span>
-                  <small>{s.name}</small>
+                  <small>{snapName(s.name)}</small>
                 </span>
               ))}
             </div>
-          </div>
-          <div className="card" style={{ marginTop: 16 }}>
-            <h3 className="serif">Next steps</h3>
-            <p>
-              <small>Revisit next session — “target vs actual” comparison uses these snapshots.</small>
-            </p>
-            <Link href="/">
-              <button style={{ width: "100%" }}>See plans — Free · Wallet · Pro</button>
-            </Link>
           </div>
         </div>
       </div>

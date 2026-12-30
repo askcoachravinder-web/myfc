@@ -17,8 +17,9 @@ import {
   type RepKind,
   type Snapshot,
 } from "@/lib/store";
+import { snapName } from "@/lib/story";
 
-const SNAP_NAMES = ["Beginning", "Set up", "Mother turns", "Turning point", "Resolution", "Integration"];
+const SNAP_NAMES = ["Beginning", "Set up", "Movement", "Turning point", "Resolution", "Integration"];
 const PHASES = ["Arrive", "Clarify", "Set up", "Explore", "Resolve", "Integrate"];
 const SKINS = ["linen", "forest", "slate"];
 const TOKEN_DEFS: { kind: RepKind; c: string; label: string }[] = [
@@ -93,6 +94,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   const [toastMsg, setToastMsg] = useState("");
   const [saveState, setSaveState] = useState("just now");
   const [loaded, setLoaded] = useState(false);
+  const [info, setInfo] = useState({ title: "", client: "", intention: "" });
 
   const serverStartedRef = useRef(false);
   const repsRef = useRef(reps);
@@ -148,9 +150,12 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
       setSel(0);
     }
     setLoaded(true);
+    const idx = listRooms().find((r) => r.id === roomId);
+    setInfo({ title: idx?.title ?? "", client: idx?.client ?? "", intention: idx?.intention ?? "" });
     let cancelled = false;
     loadRoomFromCloud(roomId).then((cloud) => {
       if (cancelled || !cloud) return;
+      setInfo({ title: cloud.title ?? "", client: cloud.client ?? "", intention: cloud.intention ?? "" });
       const localIdx = listRooms().find((r) => r.id === roomId);
       const localTs = localIdx ? new Date(localIdx.updatedAt).getTime() : 0;
       if (new Date(cloud.updatedAt).getTime() > localTs) {
@@ -827,7 +832,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
         </div>
 
         <div className="subbar">
-          <span className="sess"><b>Session — “Family”</b> <small>Client: S. · “Find my place with Mum”</small></span>
+          <span className="sess"><b>Session — “{info.title || "Practice board"}”</b> <small>{[info.client && `Client: ${info.client}`, info.intention && `“${info.intention}”`].filter(Boolean).join(" · ")}</small></span>
           <button className="ghost fit" id="btnPhases" aria-expanded={phasesOpen}
             onClick={() => setPhasesOpen((o) => !o)}>
             {phasesOpen ? "Phases ▾" : "Phases ▸"}
@@ -1207,7 +1212,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
                   pushHist();
                   applyReps(JSON.parse(JSON.stringify(s.state)) as Rep[]);
                   setMoves((m) => m + 1);
-                  toast(`Restored “${s.name}”`);
+                  toast(`Restored “${snapName(s.name)}”`);
                 }}
               >
                 <span className="dots">
@@ -1215,12 +1220,12 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
                     <i key={r.id} style={{ left: `${r.x}%`, top: `${r.y}%`, background: r.c }} />
                   ))}
                 </span>
-                <small>{s.name}</small>
+                <small>{snapName(s.name)}</small>
               </button>
             ))}
           </div>
           <button id="btnSnap" onClick={takeSnap}>＋ Take snapshot</button>
-          <small style={{ marginLeft: "auto" }}>Tip: try “See as Mother”, turn her toward Daughter, then snapshot.</small>
+          <small style={{ marginLeft: "auto" }}>Tip: take a snapshot at each step. The summary lists what moved between them.</small>
         </div>
       </div>
 

@@ -204,3 +204,5 @@ small{color:var(--muted)}
 }
 .card-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;margin-top:18px}
 .field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.printonly{display:none}
+@media print{.noprint,.appnav{display:none!important}.printonly{display:block}}

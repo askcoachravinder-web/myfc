@@ -54,7 +54,8 @@ export async function PUT(request: Request, { params }: Ctx) {
   const [row] = await db
     .update(schema.sessions)
     .set({
-      boardState: body.boardState,
+      // Closing words are written only by PATCH; an autosave must not overwrite them.
+      boardState: sql`${JSON.stringify(body.boardState)}::jsonb || case when jsonb_exists(${schema.sessions.boardState}, 'closing') then jsonb_build_object('closing', ${schema.sessions.boardState}->'closing') else '{}'::jsonb end`,
       boardVersion: sql`${schema.sessions.boardVersion} + 1`,
       updatedAt: new Date(),
     })
@@ -63,6 +64,31 @@ export async function PUT(request: Request, { params }: Ctx) {
 
   if (!row) return NextResponse.json({ error: "not_found" }, { status: 404 });
   return NextResponse.json({ updatedAt: row.updatedAt.toISOString(), boardVersion: row.boardVersion });
+}
+
+/** PATCH /api/rooms/[id] { closing } — the facilitator's closing words on the summary. */
+export async function PATCH(request: Request, { params }: Ctx) {
+  if (!isDbConfigured()) return unconfigured();
+  const userId = await getSessionUserId();
+  if (!userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+
+  const body = await request.json().catch(() => null);
+  if (typeof body?.closing !== "string" || body.closing.length > 4000) {
+    return NextResponse.json({ error: "closing required (max 4000)" }, { status: 400 });
+  }
+
+  const { id } = await params;
+  const db = getDb();
+  const [row] = await db
+    .update(schema.sessions)
+    .set({
+      boardState: sql`coalesce(${schema.sessions.boardState}, '{}'::jsonb) || jsonb_build_object('closing', ${body.closing}::text)`,
+    })
+    .where(and(eq(schema.sessions.id, id), eq(schema.sessions.userId, userId)))
+    .returning({ id: schema.sessions.id });
+
+  if (!row) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  return NextResponse.json({ saved: true });
 }
 
 /** DELETE /api/rooms/[id] — delete one owned session (snapshots/notes cascade). */

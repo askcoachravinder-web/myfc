@@ -37,6 +37,8 @@ export interface RoomData {
   moves: number;
   sessNotes: string;
   skin: string;
+  /** Facilitator's closing words; written on the summary page, shown to the client. */
+  closing?: string;
 }
 
 export interface RoomIndex {
@@ -91,6 +93,7 @@ export function loadRoom(id: string): RoomData | null {
 /** Returns false if this browser's storage is full (cloud rooms still sync). */
 export function saveRoom(id: string, data: RoomData): boolean {
   let ok = true;
+  data = { ...data, closing: data.closing ?? loadRoom(id)?.closing };
   try {
     localStorage.setItem(roomKey(id), JSON.stringify(data));
     const rooms = listRooms().map((r) =>
@@ -251,6 +254,33 @@ export async function endRoomInCloud(id: string, liveSeconds: number): Promise<v
     });
   } catch {
     // Best effort: summary still opens; a retry of End is idempotent server-side.
+  }
+}
+
+/** Save closing words here and in the cloud. */
+export function saveClosingLocal(id: string, closing: string): boolean {
+  const data = loadRoom(id);
+  if (!data) return false;
+  try {
+    localStorage.setItem(roomKey(id), JSON.stringify({ ...data, closing }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function saveClosingInCloud(id: string, closing: string): Promise<boolean> {
+  if (!isCloudRoomId(id)) return false;
+  try {
+    const res = await fetch(`/api/rooms/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ closing }),
+      keepalive: true,
+    });
+    return res.ok;
+  } catch {
+    return false;
   }
 }
 
