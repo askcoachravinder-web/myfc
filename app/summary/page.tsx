@@ -44,6 +44,7 @@ function SummaryInner() {
       return;
     }
     const id = params.get("id");
+    if (id) setRoomId(id);
     const rooms = listRooms();
     const room = id ? rooms.find((r) => r.id === id) : rooms[0];
     if (room) {
@@ -188,13 +189,24 @@ function SummaryInner() {
               </>
             )}
           </div>
-          {!token && roomId && isCloudRoomId(roomId) && (
+          {!token && (
             <div
               className="card"
               style={{ marginTop: 16, background: "var(--card-alt, transparent)" }}
               aria-label="Client share link"
             >
               <h3 className="serif" style={{ marginTop: 0 }}>Share with your client</h3>
+              {!(roomId && isCloudRoomId(roomId)) ? (
+                <p style={{ color: "var(--muted)", marginBottom: 0 }}>
+                  <small>
+                    Share links work on your signed-in cloud rooms: open a room from your{" "}
+                    <Link href="/dashboard">dashboard</Link>, press <b>End &amp; summary</b>{" "}
+                    on the board, and this card will offer a private client link to that
+                    summary (no account needed for your client to view it).
+                  </small>
+                </p>
+              ) : (
+                <>
               <p style={{ color: "var(--muted)", marginTop: 0 }}>
                 <small>
                   A private link to this summary — no account needed to view. Anyone with
@@ -222,6 +234,8 @@ function SummaryInner() {
                 <button className="primary" onClick={onCreateShareLink} disabled={shareBusy}>
                   {shareBusy ? "Creating…" : "Create client share link"}
                 </button>
+              )}
+                </>
               )}
               {shareMsg && <p style={{ marginBottom: 0 }}><small>{shareMsg}</small></p>}
             </div>
