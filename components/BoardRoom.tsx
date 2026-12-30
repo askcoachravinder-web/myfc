@@ -245,9 +245,33 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     });
   }, [toast]);
 
-  const toggleTools = useCallback((force?: boolean) => {
-    setToolsOpen((o) => (force !== undefined ? force : !o));
+  const toolsOpenRef = useRef(false);
+  const toolsBtnRef = useRef<HTMLButtonElement>(null);
+  const [toolsPos, setToolsPos] = useState<{ x: number; y: number } | null>(null);
+  const setTools = useCallback((open: boolean) => {
+    if (open) {
+      const r = toolsBtnRef.current?.getBoundingClientRect();
+      if (r) setToolsPos({ x: r.left, y: r.bottom + 8 });
+    }
+    toolsOpenRef.current = open;
+    setToolsOpen(open);
   }, []);
+  const toggleTools = useCallback(
+    (force?: boolean) => setTools(force !== undefined ? force : !toolsOpenRef.current),
+    [setTools]
+  );
+
+  // Fixed-anchored panel: close if the page layout moves under it.
+  useEffect(() => {
+    if (!toolsOpen) return;
+    const close = () => setTools(false);
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", close, true);
+    return () => {
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", close, true);
+    };
+  }, [toolsOpen, setTools]);
 
   const setZoom = (v: number) => setZoomVal(Math.max(40, Math.min(220, Math.round(v))));
 
@@ -518,11 +542,17 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
           <button onClick={() => bringFront(sel)} title="Bring rep to front">⤒ Front</button>
           <button onClick={() => sendBack(sel)} title="Send rep to back — Ctrl+B">⤓ Back</button>
           <span className="tools-wrap">
-            <button id="btnTools" aria-haspopup="true" aria-expanded={toolsOpen} title="Tool Box — Ctrl+E" onClick={(e) => { e.stopPropagation(); toggleTools(); }}>
+            <button ref={toolsBtnRef} id="btnTools" aria-haspopup="true" aria-expanded={toolsOpen} title="Tool Box — Ctrl+E" onClick={(e) => { e.stopPropagation(); toggleTools(); }}>
               🧰 Tools ▾
             </button>
             {toolsOpen && (
-              <div className="tools-panel" id="toolsPanel" role="menu" aria-label="Tools">
+              <div
+                className="tools-panel"
+                id="toolsPanel"
+                role="menu"
+                aria-label="Tools"
+                style={toolsPos ? { position: "fixed", top: toolsPos.y, left: toolsPos.x } : undefined}
+              >
                 <button data-tool="hand" onClick={() => toolAction("hand")}>✋ Hand <small>draw shapes</small></button>
                 <button data-tool="text" onClick={() => toolAction("text")}>T Text</button>
                 <button data-tool="shapes" onClick={() => toolAction("shapes")}>⬜ Shapes</button>
@@ -608,7 +638,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
               <button
                 className="ghost"
                 onClick={() => {
-                  if (serverStartedRef.current) void endRoomInCloud(roomId, secs);
+                  void endRoomInCloud(roomId, secs);
                 }}
               >
                 End &amp; summary →

@@ -49,7 +49,19 @@ export async function POST(request: Request, { params }: Ctx) {
   }
 
   if (!room.startedAt) {
-    return NextResponse.json({ error: "not_started" }, { status: 409 });
+    // Facilitator ended from prep without ever starting the timer:
+    // record the end (enables summary share links), bill nothing.
+    const now = new Date();
+    await db
+      .update(schema.sessions)
+      .set({ status: "ended", endedAt: now })
+      .where(eq(schema.sessions.id, id));
+    return NextResponse.json({
+      status: "ended",
+      endedAt: now.toISOString(),
+      billedMinutes: 0,
+      notStarted: true,
+    });
   }
 
   const now = new Date();

@@ -28,6 +28,7 @@ function SummaryInner() {
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [shareMsg, setShareMsg] = useState<string | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
+  const [shareStatus, setShareStatus] = useState<string | null>(null);
 
   useEffect(() => {
     // Public client view: /summary?t=<token> — no account, read-only.
@@ -72,6 +73,7 @@ function SummaryInner() {
   useEffect(() => {
     if (token || !roomId || !isCloudRoomId(roomId)) return;
     getSummaryLink(roomId).then((link) => {
+      if (link) setShareStatus(link.status);
       if (link?.active) setShareUrl(link.url);
     });
   }, [token, roomId]);
@@ -80,13 +82,18 @@ function SummaryInner() {
     if (!roomId) return;
     setShareBusy(true);
     setShareMsg(null);
-    const url = await createSummaryLink(roomId);
+    const { url, error } = await createSummaryLink(roomId);
     setShareBusy(false);
     if (url) {
       setShareUrl(url);
+      setShareStatus("ended");
+    } else if (error === "not_ended") {
+      setShareMsg(
+        "This session hasn’t ended yet. On the board, press End & summary → first, then come back here to create the link."
+      );
     } else {
       setShareMsg(
-        "Could not create a share link — the session must be ended first (End & summary), and you must be signed in as its owner."
+        "Could not create a share link — you must be signed in as this room’s owner. Sign in, reopen this summary, and try again."
       );
     }
   };
@@ -245,6 +252,19 @@ function SummaryInner() {
                       Revoke link
                     </button>
                   </div>
+                </>
+              ) : shareStatus && shareStatus !== "ended" ? (
+                <>
+                  <p style={{ color: "var(--muted)", marginTop: 0 }}>
+                    <small>
+                      This session is still <b>{shareStatus}</b> — a client link can be
+                      created once it has ended. On the board, press{" "}
+                      <b>End &amp; summary →</b>, then return here.
+                    </small>
+                  </p>
+                  <Link href={`/room?id=${roomId}`}>
+                    <button>Open the board</button>
+                  </Link>
                 </>
               ) : (
                 <button className="primary" onClick={onCreateShareLink} disabled={shareBusy}>

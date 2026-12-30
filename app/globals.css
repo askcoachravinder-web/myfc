@@ -53,7 +53,7 @@ small{color:var(--muted)}
 .subbar{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap;background:#fff}
 .subbar .phases{display:flex}
 .tools-wrap{position:relative;display:inline-block}
-.tools-panel{position:absolute;top:calc(100% + 8px);left:0;z-index:60;width:230px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:8px}
+.tools-panel{position:fixed;top:0;left:0;z-index:85;width:230px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:8px}
 .tools-panel[hidden]{display:none}
 .tools-panel button{display:flex;justify-content:space-between;align-items:center;width:100%;border:none;background:none;padding:8px 10px;border-radius:8px;text-align:left}
 .tools-panel button:hover{background:#F0F0EF}

@@ -257,16 +257,18 @@ export async function getSummaryLink(id: string): Promise<SummaryLinkState | nul
   }
 }
 
-/** Create (or return the active) client share link. Null when unavailable. */
-export async function createSummaryLink(id: string): Promise<string | null> {
-  if (!isCloudRoomId(id)) return null;
+/** Create (or return the active) client share link. */
+export async function createSummaryLink(
+  id: string
+): Promise<{ url: string | null; error: string | null }> {
+  if (!isCloudRoomId(id)) return { url: null, error: "not_cloud" };
   try {
     const res = await fetch(`/api/rooms/${id}/summary-link`, { method: "POST" });
-    if (!res.ok) return null;
-    const body = await res.json();
-    return body.url ? `${window.location.origin}${body.url}` : null;
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) return { url: null, error: body.error || "create_failed" };
+    return { url: body.url ? `${window.location.origin}${body.url}` : null, error: null };
   } catch {
-    return null;
+    return { url: null, error: "network" };
   }
 }
 
