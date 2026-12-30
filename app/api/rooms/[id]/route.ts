@@ -32,6 +32,9 @@ export async function GET(_request: Request, { params }: Ctx) {
     updatedAt: row.updatedAt.toISOString(),
     boardVersion: row.boardVersion,
     boardState: row.boardState,
+    status: row.status,
+    startedAt: row.startedAt?.toISOString() ?? null,
+    endedAt: row.endedAt?.toISOString() ?? null,
   });
 }
 

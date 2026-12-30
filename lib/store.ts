@@ -169,16 +169,55 @@ export async function deleteRoomFromCloud(id: string): Promise<boolean> {
 
 export async function loadRoomFromCloud(
   id: string
-): Promise<{ data: RoomData; updatedAt: string } | null> {
+): Promise<{ data: RoomData; updatedAt: string; status?: string; startedAt?: string | null } | null> {
   if (!isCloudRoomId(id)) return null;
   try {
     const res = await fetch(`/api/rooms/${id}`);
     if (!res.ok) return null;
     const body = await res.json();
     if (!body.boardState || typeof body.boardState !== "object") return null;
-    return { data: body.boardState as RoomData, updatedAt: body.updatedAt };
+    return {
+      data: body.boardState as RoomData,
+      updatedAt: body.updatedAt,
+      status: body.status,
+      startedAt: body.startedAt ?? null,
+    };
   } catch {
     return null;
+  }
+}
+
+export interface StartRoomResult {
+  ok: boolean;
+  startedAt?: string;
+  error?: string;
+}
+
+/** Begin the timed session server-side (plan-gated). Local/demo rooms skip this. */
+export async function startRoomInCloud(id: string): Promise<StartRoomResult> {
+  if (!isCloudRoomId(id)) return { ok: true };
+  try {
+    const res = await fetch(`/api/rooms/${id}/start`, { method: "POST" });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: body.error || "start_failed" };
+    return { ok: true, startedAt: body.startedAt };
+  } catch {
+    return { ok: false, error: "network" };
+  }
+}
+
+/** End the timed session server-side. keepalive so it survives navigating to summary. */
+export async function endRoomInCloud(id: string, liveSeconds: number): Promise<void> {
+  if (!isCloudRoomId(id)) return;
+  try {
+    await fetch(`/api/rooms/${id}/end`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ liveSeconds }),
+      keepalive: true,
+    });
+  } catch {
+    // Best effort: summary still opens; a retry of End is idempotent server-side.
   }
 }
 

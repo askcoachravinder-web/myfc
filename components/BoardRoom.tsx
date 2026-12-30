@@ -6,10 +6,13 @@ import { TokenSvg } from "@/components/TokenSvg";
 import {
   COLORS,
   defaultReps,
+  endRoomInCloud,
+  isCloudRoomId,
   listRooms,
   loadRoom,
   loadRoomFromCloud,
   saveRoom,
+  startRoomInCloud,
   type Rep,
   type RepKind,
   type Snapshot,
@@ -60,6 +63,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   const [saveState, setSaveState] = useState("just now");
   const [loaded, setLoaded] = useState(false);
 
+  const serverStartedRef = useRef(false);
   const repsRef = useRef(reps);
   const selRef = useRef(sel);
   const seqRef = useRef(100);
@@ -117,6 +121,12 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
         setSessNotes(cloud.data.sessNotes || "");
         setSkin(cloud.data.skin || "linen");
         setSel(cloud.data.reps?.[0]?.id ?? 1);
+      }
+      // Server-side live session: resume the clock from started_at (refresh-safe).
+      if (cloud.status === "live" && cloud.startedAt) {
+        serverStartedRef.current = true;
+        setSecs(Math.max(0, Math.floor((Date.now() - new Date(cloud.startedAt).getTime()) / 1000)));
+        setRunning(true);
       }
     });
     return () => {
@@ -538,9 +548,27 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
             </button>
             <button id="btnSnapTop" title="Session snapshot — Ctrl+S" onClick={takeSnap}>＋ Snapshot</button>
             <span className="timer" id="timer" aria-live="off" style={running ? { color: "var(--accent)", borderColor: "var(--accent)" } : undefined}>{clock}</span>
-            <button className="primary" id="btnSession" onClick={() => {
-              if (running) { setRunning(false); toast("Timer paused"); }
-              else { setRunning(true); toast("Session live — plan time now counting"); }
+            <button className="primary" id="btnSession" onClick={async () => {
+              if (running) { setRunning(false); toast("Timer paused"); return; }
+              // First start of a cloud room is gated/recorded server-side (plan limits).
+              if (!serverStartedRef.current && isCloudRoomId(roomId)) {
+                const res = await startRoomInCloud(roomId);
+                if (!res.ok) {
+                  toast(
+                    res.error === "free_limit_reached"
+                      ? "Free sessions used — upgrade to start another"
+                      : res.error === "wallet_empty"
+                        ? "Wallet empty — top up to start a session"
+                        : "Couldn't start the session on the server"
+                  );
+                  return;
+                }
+                serverStartedRef.current = true;
+                if (res.startedAt) {
+                  setSecs(Math.max(0, Math.floor((Date.now() - new Date(res.startedAt).getTime()) / 1000)));
+                }
+              }
+              setRunning(true); toast("Session live — plan time now counting");
             }}>
               {running ? "⏸ Pause timer" : secs > 0 ? "▶ Resume session" : "▶ Start session"}
             </button>
@@ -564,7 +592,14 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
           <span className="row fitrow" style={{ marginLeft: "auto" }}>
             <button id="btnGround" onClick={() => setShowGround(true)}>Grounding</button>
             <Link href="/summary">
-              <button className="ghost">End &amp; summary →</button>
+              <button
+                className="ghost"
+                onClick={() => {
+                  if (serverStartedRef.current) void endRoomInCloud(roomId, secs);
+                }}
+              >
+                End &amp; summary →
+              </button>
             </Link>
           </span>
         </div>
