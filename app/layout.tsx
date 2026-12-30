@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ReloadOnMissingFile } from "@/components/ReloadOnMissingFile";
+import { UpdateNotice } from "@/components/UpdateNotice";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -34,6 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Link href="/login">Sign in</Link>
         </nav>
         {children}
+        <UpdateNotice />
       </body>
     </html>
   );
