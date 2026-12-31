@@ -21,7 +21,8 @@ npm run deploy:built # deploy the build already in .open-next (use these, not `o
 
 ## App structure
 
-- `app/page.tsx` — landing + pricing
+- `app/page.tsx` — home page (parts and styles in `components/home/`): a small working board, features, pricing marked
+  "Coming soon", and a waitlist form that saves to the `waitlist` table through `app/api/waitlist/`
 - `app/room/` — the constellation board (`components/BoardRoom.tsx`, styles in `components/board.css`,
   icons in `components/Icon.tsx`): one top bar, a rail of pieces and piece groups (tap or drag out; ×1/×2/×3 in Tools),
   a small toolbar beside the selected piece, a side panel for the piece and private notes, named
