@@ -32,7 +32,13 @@ for (const v of versions().slice(-KEEP)) {
 console.log(`Kept files from ${Math.min(KEEP, versions().length)} earlier version(s).`);
 if (process.argv.includes("--prepare")) process.exit(0);
 
-const r = spawnSync("npx", ["opennextjs-cloudflare", "deploy"], { stdio: "inherit" });
+// Node gives up on each address after 250 ms by default, too short on a slow connection:
+// the deploy then fails with "fetch failed" or "timed out". Wait up to 5 s instead.
+const NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ""} --network-family-autoselection-attempt-timeout=5000`.trim();
+const r = spawnSync("npx", ["opennextjs-cloudflare", "deploy"], {
+  stdio: "inherit",
+  env: { ...process.env, NODE_OPTIONS },
+});
 if (r.status !== 0) process.exit(r.status ?? 1);
 
 const stamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
