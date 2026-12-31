@@ -4,6 +4,6 @@ DATABASE_URL=postgresql://user:password@ep-xxx.aws-ap-southeast-1.aws.neon.tech/
 # Better Auth — generate a 32+ char secret: openssl rand -base64 32
 BETTER_AUTH_SECRET=
 BETTER_AUTH_URL=https://myfc.work
-# Resend (magic-link email). Domain myfc.work must be verified in Resend (DKIM/SPF DNS in Cloudflare).
+# Resend (sign-in code email). Domain myfc.work must be verified in Resend (DKIM/SPF DNS in Cloudflare).
 RESEND_API_KEY=re_xxx
 RESEND_FROM=MyFC <login@myfc.work>

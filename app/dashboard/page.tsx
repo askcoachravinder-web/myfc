@@ -24,7 +24,7 @@ export default function DashboardPage() {
   const [client, setClient] = useState("");
   const [intention, setIntention] = useState("");
   const [user, setUser] = useState<string>("");
-  const { data: session } = useSession();
+  const { data: session, isPending } = useSession();
   const signedIn = Boolean(session?.user);
 
   useEffect(() => {
@@ -91,7 +91,9 @@ export default function DashboardPage() {
       <h1>Your rooms</h1>
       <p className="lead">
         {session?.user?.email || user ? `Signed in as ${session?.user?.email || user}. ` : ""}
-        {signedIn
+        {isPending
+          ? "Checking your sign-in…"
+          : signedIn
           ? "Rooms sync to your account and this browser."
           : "Sessions are saved in this browser. Sign in to sync rooms across devices."}
       </p>

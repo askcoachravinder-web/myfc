@@ -39,7 +39,7 @@ Facilitators run constellations online over Zoom/Meet but have no purpose-built 
 ## 4. Feature list (MoSCoW)
 
 ### Must have (v1 MVP)
-- **Auth:** email + password, email verification, magic-link sign-in, password reset. Google sign-in (fast follow).
+- **Auth:** email + password, email verification, sign-in with an emailed 6-digit code, password reset. Google sign-in (fast follow).
 - **Dashboard:** session list (search, client name, date), resume/duplicate/delete, plan + remaining minutes/credits widget.
 - **Board canvas (the product):**
   - Infinite-feel board: pan + zoom (buttons, slider, pinch/wheel, fit-to-screen).

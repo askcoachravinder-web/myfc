@@ -34,7 +34,7 @@ npm run deploy:built # deploy the build already in .open-next (use these, not `o
 
 **MVP note:** persistence is browser localStorage per room. The production data layer is
 underway: Drizzle schema (`lib/db/schema.ts`, per `docs/02-tech-stack.md` §3) + Better Auth
-magic-link handler (`app/api/auth/`) are in place and build-verified; they activate once a
+sign-in code handler (`app/api/auth/`) are in place and build-verified; they activate once a
 Neon (Singapore) `DATABASE_URL` is set (see `.dev.vars.example`) and migrations run — until
 then `/api/auth/*` returns 503 and login falls back to the local MVP mode. Razorpay is next.
 
