@@ -25,7 +25,8 @@ import { defaultSnapName, snapName } from "@/lib/story";
 
 
 const PHASES = ["Arrive", "Clarify", "Set up", "Explore", "Resolve", "Integrate"];
-const SKINS = ["linen", "forest", "slate"];
+/** "linen" is the light default; every saved room carries one of these names. */
+const SKINS = ["linen", "sand", "forest", "slate"];
 const INK = "#2B2620";
 const DRAW_COLORS = [INK, "#FFFDF8", "#D93A2B", "#2456C8", "#1F7A3A", "#F0B400"];
 type Menu = "tools" | "more" | "phase";
@@ -1529,7 +1530,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
       {showGround && (
         <div className="overlay on" id="ground" role="dialog" aria-label="Grounding break">
           <div className="breath">
-            <h2 className="serif" style={{ fontSize: 28 }}>Take a breath together</h2>
+            <h2 style={{ fontSize: 28 }}>Take a breath together</h2>
             <div className="bcircle">{breathWord}</div>
             <p style={{ color: "var(--muted)" }}>The timer on your screen is paused. Return when you’re ready. The board will wait.</p>
             <button className="primary" onClick={() => setShowGround(false)}>Back to the board</button>

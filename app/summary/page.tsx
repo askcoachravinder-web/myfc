@@ -228,7 +228,7 @@ function SummaryInner() {
     return (
       <main className="pagewrap">
         <div className="card" style={{ maxWidth: 560, margin: "40px auto" }}>
-          <h2 className="serif">This summary link no longer works</h2>
+          <h2>This summary link no longer works</h2>
           <p style={{ color: "var(--muted)" }}>
             The link may have been revoked by your facilitator, or it may be mistyped.
             Please ask them for a fresh link.
@@ -248,7 +248,7 @@ function SummaryInner() {
           <small style={{ fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--accent)" }}>
             Session summary
           </small>
-          <h2 className="serif" style={{ fontSize: 34, margin: "6px 0" }}>{intention ? `“${intention}”` : title || "Your session"}</h2>
+          <h2 style={{ fontSize: 34, margin: "6px 0" }}>{intention ? `“${intention}”` : title || "Your session"}</h2>
           {intention && title && <p style={{ color: "var(--muted)" }}>Session: {title}</p>}
           <div className="miniboard" style={{ minHeight: 280 }} aria-label="Final constellation board">
             {reps.map((r) =>
@@ -301,13 +301,13 @@ function SummaryInner() {
           </div>
           {closing.trim() && (
             <div className={token ? undefined : "printonly"}>
-              <h3 className="serif" style={{ marginTop: 18 }}>Closing words from your facilitator</h3>
+              <h3 style={{ marginTop: 18 }}>Closing words from your facilitator</h3>
               <p style={{ whiteSpace: "pre-wrap" }}>{closing}</p>
             </div>
           )}
           {!token && roomId && (
             <div className="noprint" style={{ margin: "18px 0" }}>
-              <label htmlFor="closing"><h3 className="serif" style={{ margin: 0 }}>Your closing words</h3></label>
+              <label htmlFor="closing"><h3 style={{ margin: 0 }}>Your closing words</h3></label>
               <textarea
                 id="closing" rows={4} maxLength={4000} style={{ marginTop: 8 }}
                 placeholder="A few words for your client to take with them"
@@ -326,7 +326,7 @@ function SummaryInner() {
           )}
           {!token && data?.sessNotes ? (
             <div className="noprint">
-              <h3 className="serif">Your private notes</h3>
+              <h3>Your private notes</h3>
               <p style={{ color: "var(--muted)", whiteSpace: "pre-wrap" }}>{data.sessNotes}</p>
               <p><small>Only you see these. They are not on the client link or the printout.</small></p>
             </div>
@@ -350,7 +350,7 @@ function SummaryInner() {
               style={{ marginTop: 16, background: "var(--card-alt, transparent)" }}
               aria-label="Client share link"
             >
-              <h3 className="serif" style={{ marginTop: 0 }}>Share with your client</h3>
+              <h3 style={{ marginTop: 0 }}>Share with your client</h3>
               {shareUrl ? (
                 <>
                   <p style={{ color: "var(--muted)", marginTop: 0 }}>
@@ -405,7 +405,7 @@ function SummaryInner() {
         <div>
           {(story.length > 0 || !token) && (
             <div className="card">
-              <h3 className="serif">How the constellation moved</h3>
+              <h3>How the constellation moved</h3>
               {story.length ? (
                 <>
                   <ul className="log">
@@ -421,7 +421,7 @@ function SummaryInner() {
             </div>
           )}
           <div className="card" style={{ marginTop: 16 }}>
-            <h3 className="serif">Snapshot story</h3>
+            <h3>Snapshot story</h3>
             <div className="snaps" style={{ marginTop: 10 }}>
               {snaps.map((s, i) => (
                 <span className="snap" key={i} style={{ cursor: "default" }}>

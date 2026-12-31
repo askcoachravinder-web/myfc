@@ -2,21 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Brand } from "@/components/home/Brand";
 
-/** The app's top bar. The home page has its own. */
+const LINKS = [["/dashboard", "Your rooms"], ["/room", "Board"], ["/summary", "Summary"], ["/login", "Sign in"]];
+
+/** The app's top bar. The home page has its own, and the board has none. */
 export function AppNav() {
-  if (usePathname() === "/") return null;
+  const path = usePathname();
+  if (path === "/" || path === "/room") return null;
   return (
     <nav className="appnav" aria-label="MyFC">
-      <b className="logo">
-        <Link href="/" style={{ font: "inherit", color: "inherit" }}>
-          My<span>FC</span>
-        </Link>
-      </b>
-      <Link href="/dashboard">Dashboard</Link>
-      <Link href="/room">Board</Link>
-      <Link href="/summary">Summary</Link>
-      <Link href="/login">Sign in</Link>
+      <Brand id="app" href="/" />
+      {LINKS.map(([href, name]) => (
+        <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>{name}</Link>
+      ))}
     </nav>
   );
 }

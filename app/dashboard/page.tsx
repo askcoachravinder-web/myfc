@@ -87,72 +87,66 @@ export default function DashboardPage() {
   };
 
   return (
-    <main className="pagewrap">
-      <h1 className="serif" style={{ fontSize: 36 }}>Your rooms</h1>
-      <p style={{ color: "var(--muted)" }}>
-        {session?.user?.email || user ? `Signed in as ${session?.user?.email || user} · ` : ""}
+    <main className="pagewrap dash">
+      <h1>Your rooms</h1>
+      <p className="lead">
+        {session?.user?.email || user ? `Signed in as ${session?.user?.email || user}. ` : ""}
         {signedIn
           ? "Rooms sync to your account and this browser."
-          : "Sessions are saved in this browser — sign in to sync rooms across devices."}
+          : "Sessions are saved in this browser. Sign in to sync rooms across devices."}
       </p>
 
-      <form onSubmit={submit} className="card" style={{ maxWidth: 560, marginTop: 18 }}>
-        <h2 className="serif" style={{ marginBottom: 14 }}>New constellation session</h2>
-        <div className="field">
-          <label htmlFor="t">Session title</label>
-          <input id="t" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Family / Organisation / Decision…" />
-        </div>
-        <div className="field">
-          <label htmlFor="c">Client (pseudonym welcome)</label>
-          <input id="c" value={client} onChange={(e) => setClient(e.target.value)} placeholder="S." />
-        </div>
-        <div className="field">
-          <label htmlFor="i">Intention</label>
-          <input id="i" value={intention} onChange={(e) => setIntention(e.target.value)} placeholder="Find my place with Mum" />
-        </div>
-        <button className="primary" type="submit" style={{ width: "100%", padding: 12 }}>
-          Enter a Constellation Session →
-        </button>
-        <p>
-          <small>Preparation is free — the counted session begins when you press Start Session on the board.</small>
-        </p>
-      </form>
+      <div className="dashgrid">
+        <form onSubmit={submit} className="card">
+          <h2>New constellation session</h2>
+          <div className="field">
+            <label htmlFor="t">Session title</label>
+            <input id="t" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Family / Organisation / Decision…" />
+          </div>
+          <div className="field">
+            <label htmlFor="c">Client (pseudonym welcome)</label>
+            <input id="c" value={client} onChange={(e) => setClient(e.target.value)} placeholder="S." />
+          </div>
+          <div className="field">
+            <label htmlFor="i">Intention</label>
+            <input id="i" value={intention} onChange={(e) => setIntention(e.target.value)} placeholder="Find my place with Mum" />
+          </div>
+          <button className="primary" type="submit">Enter a Constellation Session</button>
+          <p>
+            <small>Preparation is free. The counted session begins when you press Start session on the board.</small>
+          </p>
+        </form>
 
-      <h2 className="serif" style={{ fontSize: 26, marginTop: 34 }}>Saved rooms</h2>
-      {rooms.length === 0 ? (
-        <p style={{ color: "var(--muted)" }}>
-          None yet. <Link href="/room">Open the demo board →</Link>
-        </p>
-      ) : (
-        <div className="card-list">
-          {rooms.map((r) => (
-            <div className="card" key={r.id}>
-              <h3 className="serif">{r.title}</h3>
-              <p style={{ color: "var(--muted)", margin: "6px 0" }}>
-                {r.client ? `Client: ${r.client} · ` : ""}
-                {r.intention ? `“${r.intention}”` : "No intention set"}
-              </p>
-              <p>
-                <small>{new Date(r.updatedAt).toLocaleString()}</small>
-              </p>
-              <div className="row">
-                <Link href={`/room?id=${r.id}`}>
-                  <button className="primary" style={{ width: "100%" }}>Resume</button>
-                </Link>
-                <Link href={`/summary?id=${r.id}`}>
-                  <button style={{ width: "100%" }}>Summary</button>
-                </Link>
-                <button
-                  style={{ width: "100%", color: "#B3261E" }}
-                  onClick={() => removeRoom(r)}
-                >
-                  Delete
-                </button>
-              </div>
+        <section aria-labelledby="saved">
+          <h2 id="saved">Saved rooms</h2>
+          {rooms.length === 0 ? (
+            <div className="card empty">
+              <b>No rooms yet</b>
+              Start your first session, or <Link href="/room">open the demo board</Link>.
             </div>
-          ))}
-        </div>
-      )}
+          ) : (
+            <ul className="rooms">
+              {rooms.map((r) => (
+                <li className="card" key={r.id}>
+                  <div>
+                    <h3>{r.title}</h3>
+                    <p>
+                      {r.client ? `Client: ${r.client} · ` : ""}
+                      {r.intention ? `“${r.intention}”` : "No intention set"}
+                    </p>
+                    <p><small>{new Date(r.updatedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</small></p>
+                  </div>
+                  <div className="acts">
+                    <Link className="btn primary" href={`/room?id=${r.id}`} aria-label={`Resume ${r.title}`}>Resume</Link>
+                    <Link className="btn" href={`/summary?id=${r.id}`} aria-label={`Summary of ${r.title}`}>Summary</Link>
+                    <button className="danger" onClick={() => removeRoom(r)} aria-label={`Delete ${r.title}`}>Delete</button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
     </main>
   );
 }

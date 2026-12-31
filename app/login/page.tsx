@@ -32,7 +32,7 @@ export default function LoginPage() {
   return (
     <main className="pagewrap">
       <div className="card" style={{ maxWidth: 440, margin: "40px auto" }}>
-        <h1 className="serif" style={{ fontSize: 30 }}>Welcome to MyFC</h1>
+        <h1 style={{ fontSize: 30 }}>Welcome to MyFC</h1>
         <p style={{ color: "var(--muted)" }}>
           Sign in with your email — we’ll send you a magic link.
         </p>

@@ -1,9 +1,10 @@
+import Link from "next/link";
 import s from "./home.module.css";
 
 /** The supplied mark and name. `id` keeps the gradient's name unique on the page. */
-export function Brand({ id }: { id: string }) {
+export function Brand({ id, href = "#top" }: { id: string; href?: string }) {
   return (
-    <a className={s.brand} href="#top" aria-label="MyFC, top of page">
+    <Link className={s.brand} href={href} aria-label={href === "/" ? "MyFC home" : "MyFC, top of page"}>
       <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <path d="M5 17 12 4l7 13" stroke={`url(#mark-${id})`} strokeWidth="1.6" />
         <circle cx="5" cy="17" r="2.2" fill="#8b5cf6" />
@@ -16,6 +17,6 @@ export function Brand({ id }: { id: string }) {
         </defs>
       </svg>
       <span>My<em>FC</em></span>
-    </a>
+    </Link>
   );
 }

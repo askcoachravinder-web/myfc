@@ -9,6 +9,12 @@
 3. **Facilitator control, client clarity:** presenter mode hides all editing chrome; labels can vanish (blind); summary is printable without the tool.
 4. **One accent, used sparingly** (terracotta) for selection/active state; rep colours carry the emotional coding, not the UI.
 
+## Current look (1 Jan 2027)
+
+Every page follows the light homepage: **Sora** headings, **Inter** text, violet `#6D28D9` for selection and actions, a violet to teal
+fill on main buttons, white cards on a pale lavender ground. Tokens live at the top of `app/globals.css`. The board opens on a light
+dotted surface (stored as `linen`); sand, forest and slate are the other backgrounds. The section below is the original direction.
+
 ## Palette & type (tokens used in the mockup)
 
 | Token | Value | Use |
