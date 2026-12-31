@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** Field objects: drawn pieces picked from the Objects panel. A rep stores the id in `glyph`. */
+/** Field objects: the drawn pieces. A rep stores the id in `glyph`; lib/pieces.ts says where each is offered. */
 export interface FieldDef {
   id: string;
   label: string;
@@ -12,49 +12,32 @@ export interface FieldDef {
   faces?: boolean;
 }
 
-export const FIELD_GROUPS: { name: string; items: FieldDef[] }[] = [
-  {
-    name: "People",
-    items: [
-      { id: "man", label: "Man", c: "#2456C8", w: 72, h: 72, faces: true },
-      { id: "woman", label: "Woman", c: "#D93A2B", w: 72, h: 72, faces: true },
-      { id: "boy", label: "Boy", c: "#74B9E8", w: 54, h: 54, faces: true },
-      { id: "girl", label: "Girl", c: "#EC6FAE", w: 54, h: 54, faces: true },
-      { id: "elder", label: "Elder", c: "#5B6B8A", w: 72, h: 72, faces: true },
-    ],
-  },
-  {
-    name: "Nature",
-    items: [
-      { id: "stone", label: "Stone", c: "#8C8A84", w: 60, h: 60 },
-      { id: "crystal", label: "Crystal", c: "#8E7CC3", w: 60, h: 60 },
-      { id: "water", label: "Water", c: "#74B9E8", w: 68, h: 68 },
-      { id: "flame", label: "Flame", c: "#F07D1A", w: 60, h: 60 },
-      { id: "feather", label: "Feather", c: "#7FA3BF", w: 64, h: 64 },
-      { id: "flower", label: "Flower", c: "#EC6FAE", w: 60, h: 60 },
-    ],
-  },
-  {
-    name: "Bonds and boundaries",
-    items: [
-      { id: "rope", label: "Rope", c: "#C2965A", w: 170, h: 24 },
-      { id: "chain", label: "Chain", c: "#8A8D93", w: 170, h: 24 },
-      { id: "barrier", label: "Barrier", c: "#A9713F", w: 140, h: 32 },
-      { id: "circle", label: "Circle", c: "#B5502A", w: 240, h: 240 },
-    ],
-  },
-  {
-    name: "Home and thresholds",
-    items: [
-      { id: "house", label: "House", c: "#B5502A", w: 76, h: 76 },
-      { id: "door", label: "Door", c: "#A9713F", w: 72, h: 72 },
-      { id: "chair", label: "Empty chair", c: "#8A7B5F", w: 64, h: 64, faces: true },
-      { id: "mirror", label: "Mirror", c: "#C9A227", w: 76, h: 76 },
-    ],
-  },
+const FIELD_DEFS: FieldDef[] = [
+  { id: "man", label: "Man", c: "#2456C8", w: 72, h: 72, faces: true },
+  { id: "woman", label: "Woman", c: "#D93A2B", w: 72, h: 72, faces: true },
+  { id: "boy", label: "Boy", c: "#74B9E8", w: 54, h: 54, faces: true },
+  { id: "girl", label: "Girl", c: "#EC6FAE", w: 54, h: 54, faces: true },
+  { id: "elder", label: "Elder", c: "#5B6B8A", w: 72, h: 72, faces: true },
+  { id: "stone", label: "Stone", c: "#8C8A84", w: 60, h: 60 },
+  { id: "crystal", label: "Crystal", c: "#8E7CC3", w: 60, h: 60 },
+  { id: "water", label: "Water", c: "#74B9E8", w: 68, h: 68 },
+  { id: "flame", label: "Flame", c: "#F07D1A", w: 60, h: 60 },
+  { id: "feather", label: "Feather", c: "#7FA3BF", w: 64, h: 64 },
+  { id: "flower", label: "Flower", c: "#EC6FAE", w: 60, h: 60 },
+  { id: "rope", label: "Rope", c: "#C2965A", w: 170, h: 24 },
+  { id: "chain", label: "Chain", c: "#8A8D93", w: 170, h: 24 },
+  { id: "barrier", label: "Barrier", c: "#A9713F", w: 140, h: 32 },
+  { id: "circle", label: "Circle", c: "#B5502A", w: 240, h: 240 },
+  { id: "house", label: "House", c: "#B5502A", w: 76, h: 76 },
+  { id: "door", label: "Door", c: "#A9713F", w: 72, h: 72 },
+  { id: "chair", label: "Empty chair", c: "#8A7B5F", w: 64, h: 64, faces: true },
+  { id: "mirror", label: "Mirror", c: "#C9A227", w: 76, h: 76 },
+  { id: "tree", label: "Tree", c: "#5E8C4A", w: 76, h: 76 },
+  { id: "dog", label: "Dog", c: "#A9713F", w: 60, h: 60 },
+  { id: "dove", label: "Dove", c: "#8FA9C4", w: 68, h: 68 },
 ];
 
-const ALL = new Map(FIELD_GROUPS.flatMap((g) => g.items).map((d) => [d.id, d]));
+const ALL = new Map(FIELD_DEFS.map((d) => [d.id, d]));
 /** An id this version doesn't know (from a newer one) still shows as a stone. */
 export const fieldDef = (glyph?: string): FieldDef => ALL.get((glyph ?? "").split(":")[0]) ?? ALL.get("stone")!;
 
@@ -179,6 +162,35 @@ const DRAW: Record<string, (c: string) => ReactNode> = {
     <>
       {petals(c)}
       <circle cx="50" cy="50" r="14" fill="#F0B400" />
+    </>
+  ),
+  tree: (c) => (
+    <>
+      <path d="M43 58 H57 L61 96 H39 Z" fill="#8A6A45" />
+      <path d="M50 4 Q68 4 72 19 Q90 22 90 40 Q90 60 70 62 Q50 72 30 62 Q10 60 10 40 Q10 22 28 19 Q32 4 50 4 Z" fill={c} />
+      <path d="M90 40 Q90 60 70 62 Q50 72 30 62 Q18 61 13 51 Q34 60 56 52 Q80 46 84 27 Q90 32 90 40 Z" fill={LO} />
+      <path d="M26 34 Q30 26 38 26 M44 16 Q50 11 57 14" fill="none" stroke={HI} strokeWidth="5" strokeLinecap="round" />
+    </>
+  ),
+  dog: (c) => (
+    <>
+      <path d="M24 22 Q50 6 76 22 Q84 44 74 66 Q66 92 50 92 Q34 92 26 66 Q16 44 24 22 Z" fill={c} />
+      <path d="M28 18 Q8 14 5 36 Q3 58 15 64 Q26 60 28 40 Z M72 18 Q92 14 95 36 Q97 58 85 64 Q74 60 72 40 Z" fill={c} />
+      <path d="M28 18 Q8 14 5 36 Q3 58 15 64 Q26 60 28 40 Z M72 18 Q92 14 95 36 Q97 58 85 64 Q74 60 72 40 Z" fill={LO} />
+      <ellipse cx="50" cy="70" rx="19" ry="18" fill={HI} />
+      <circle cx="37" cy="42" r="4.5" fill={INK} />
+      <circle cx="63" cy="42" r="4.5" fill={INK} />
+      <path d="M41 58 H59 Q59 68 50 69 Q41 68 41 58 Z" fill={INK} />
+      <path d="M50 68 V76 M41 78 Q46 82 50 76 Q54 82 59 78" fill="none" stroke={INK} strokeWidth="3" strokeLinecap="round" />
+    </>
+  ),
+  dove: (c) => (
+    <>
+      <path d="M95 38 L82 31 Q76 24 68 28 Q60 32 58 42 Q42 44 30 60 L5 66 L16 74 L10 84 L32 78 Q62 84 76 62 Q82 52 82 42 Z" fill={c} />
+      <path d="M95 38 L82 31 Q76 24 68 28 Q60 32 58 42 Q42 44 30 60 L5 66 L16 74 L10 84 L32 78 Q62 84 76 62 Q82 52 82 42 Z" fill={HI} />
+      <path d="M62 56 Q58 20 26 6 Q26 18 30 25 Q22 23 17 24 Q22 35 30 41 Q25 42 22 44 Q32 58 48 62 Z" fill={c} />
+      <path d="M95 38 L82 33 V43 Z" fill="#F0B400" />
+      <circle cx="75" cy="35" r="2.8" fill={INK} />
     </>
   ),
   rope: (c) => (

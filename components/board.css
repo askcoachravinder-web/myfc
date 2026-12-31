@@ -34,7 +34,7 @@ body:has(.room) .appnav{display:none}
 /* piece rail */
 .b-rail{grid-area:2/1/4/2;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0;overflow-y:auto;scrollbar-width:none}
 .b-rail button{flex:none;width:62px;height:60px;padding:0;flex-direction:column;gap:3px;font-size:12px;font-weight:500}
-.b-rail .piece{width:28px;height:28px}
+.b-rail .piece{width:34px;height:34px}
 .b-rail .icon{width:26px;height:26px}
 .b-rail hr{width:32px;margin:4px 0}
 .room hr{border:0;border-top:1px solid var(--line)}
@@ -108,8 +108,6 @@ body:has(.room) .appnav{display:none}
 .b-row span{margin-right:auto}
 .b-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .b-menu .b-two{padding:4px 8px 8px}
-.emoji-grid{display:grid;grid-template-columns:repeat(5,1fr);padding:0 6px 6px}
-.room .emoji-grid button{padding:0;font-size:22px}
 .b-saved{margin:6px 12px;font-size:13px;color:var(--muted)}
 .b-exit{right:14px;top:14px;z-index:40;display:flex;padding:3px}
 
@@ -145,17 +143,17 @@ body:has(.room) .appnav{display:none}
 .room .b-view button{flex-direction:column;justify-content:flex-end;gap:3px;padding:4px;font-size:13px}
 .b-view .off{opacity:.4}
 .b-pieces{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
-.room .b-pieces button{flex-direction:column;height:76px;min-width:0;border:1px solid var(--line);font-size:13px;padding:0}
+.room .b-pieces button{height:60px;min-width:0;border:1px solid var(--line);padding:0}
 .b-pieces .piece,.b-pieces .icon{width:32px;height:32px}
 .b-pieces .icon{stroke-width:1.5}
-.room .b-pieces .wide{grid-column:1/-1;flex-direction:row;height:48px;font-size:14px;font-weight:600}
-.b-pieces .wide .icon{width:22px;height:22px}
 .b-group{display:grid;gap:8px}
 .b-group h3{font:600 14px/1.4 Inter,system-ui,sans-serif}
 .b-group .b-pieces{grid-template-columns:repeat(4,minmax(0,1fr))}
 .b-group .piece{width:40px;height:40px;display:grid;place-items:center}
-.b-group .piece.long{width:52px}
-.room .b-group button{white-space:normal;line-height:1.15;gap:4px}
+.b-group .piece.long{width:48px}
+.piece .em{font-size:34px;line-height:1}
+.b-jump{flex:none;display:flex;gap:6px;padding:8px 12px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)}
+.room .b-jump button{flex:1 0 auto;padding:0 10px;background:var(--tint);font-size:14px;font-weight:500}
 
 .b-dialog{background:#fff;border-radius:16px;padding:24px;width:min(400px,calc(100% - 32px));max-height:calc(100% - 32px);overflow-y:auto}
 .b-dialog h2{font-size:24px}
@@ -169,6 +167,14 @@ body:has(.room) .appnav{display:none}
 .client .b-stage{position:absolute;inset:0}
 .client .toast{bottom:24px}
 
+/* A piece group opens beside the rail. The condition is the opposite of the small-screen one below. */
+@media(min-width:700.02px) and (min-height:500.02px){
+  .room.left{grid-template-columns:72px auto minmax(0,1fr)}
+  .left .b-stage{grid-area:2/3/3/4}
+  .left .b-side{grid-area:2/2/3/3;width:264px;border-left:0;border-right:1px solid var(--line)}
+  .left .b-body{padding:12px}
+  .left .b-pieces{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
 @media(max-width:1180px){.b-bar .w{display:none}}
 @media(max-width:900px){.b-bar .t{display:none}}
 /* Same condition as SMALL in BoardRoom.tsx */
@@ -180,8 +186,8 @@ body:has(.room) .appnav{display:none}
   .b-dock{grid-area:4/1;display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line)}
   .room .b-dock button{flex-direction:column;gap:2px;padding:0;font-size:12px;font-weight:500;border-radius:0}
   .b-side{grid-area:3/1;width:auto;max-height:46dvh;border:0;border-top:1px solid var(--line)}
-  .b-side.at-objects{max-height:62dvh}
-  .b-side.at-objects .b-body{gap:12px;padding:12px 16px}
+  .b-side.at-add{max-height:62dvh}
+  .b-side.at-add .b-body{gap:12px;padding:12px 16px}
   .b-group .b-pieces{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
   .b-pal{grid-template-columns:repeat(5,44px)}
   .room .b-fit{display:inline-flex}
@@ -195,7 +201,7 @@ body:has(.room) .appnav{display:none}
 /* Phone on its side: the panel goes beside the board. */
 @media(max-height:500px) and (min-width:701px){
   .room{grid-template:56px minmax(0,1fr) 64px/minmax(0,1fr) auto}
-  .b-side{grid-area:2/2;width:320px;max-height:none;border-top:0;border-left:1px solid var(--line)}
+  .b-side,.b-side.at-add{grid-area:2/2;width:320px;max-height:none;border-top:0;border-left:1px solid var(--line)}
   .b-dock{grid-area:3/1/4/-1}
 }
 @media(prefers-reduced-motion:reduce){.room *{transition:none!important}}

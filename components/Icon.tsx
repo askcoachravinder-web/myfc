@@ -26,6 +26,8 @@ const PATHS = {
   group: "M4 4h9v9H4zM11 11h9v9h-9z",
   ungroup: "M4 4h7v7H4zM14 14h6v6h-6z",
   things: "M12 3l4 7H8zM4 14h6v6H4zM17 20a3 3 0 1 0 0-6 3 3 0 0 0 0 6",
+  people: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8",
+  lines: "M4 7h16M4 16h15M15 12l4 4-4 4",
   drop: "M12 3s7 7 7 11a7 7 0 0 1-14 0c0-4 7-11 7-11z",
   lock: "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3",
   tag: "M4 12V4h8l8 8-8 8zM8 8h.01",

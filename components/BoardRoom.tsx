@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { FIELD_GROUPS, FieldSvg, fieldDef, ringSize, type FieldDef } from "@/components/FieldSvg";
+import { FieldSvg, fieldDef, ringSize, type FieldDef } from "@/components/FieldSvg";
 import { RepGlyph, fileToDataUrl, glyphSize, isBoardSized, isGlyphKind, ringAt, strokeAt, strokeStyle, toPath } from "@/components/RepGlyph";
 import { TokenSvg } from "@/components/TokenSvg";
 import { Icon } from "@/components/Icon";
@@ -20,29 +20,18 @@ import {
   type RepKind,
   type Snapshot,
 } from "@/lib/store";
+import { PIECE_GROUPS, ROLE_PIECES, pieceById, type GroupId, type Piece } from "@/lib/pieces";
 import { defaultSnapName, snapName } from "@/lib/story";
 
 
 const PHASES = ["Arrive", "Clarify", "Set up", "Explore", "Resolve", "Integrate"];
 const SKINS = ["linen", "forest", "slate"];
-const TOKEN_DEFS: { kind: RepKind; c: string; label: string }[] = [
-  { kind: "person", c: "#7FD08A", label: "Person" },
-  { kind: "child", c: "#2456C8", label: "Role" },
-  { kind: "neutral", c: "#1F1F1F", label: "Event" },
-  { kind: "object", c: "#D93A2B", label: "Object" },
-];
 const INK = "#2B2620";
 const DRAW_COLORS = [INK, "#FFFDF8", "#D93A2B", "#2456C8", "#1F7A3A", "#F0B400"];
-const EMOJIS: { g: string; n: string }[] = [
-  { g: "😀", n: "Smiley" }, { g: "😢", n: "Sad" }, { g: "😡", n: "Angry" },
-  { g: "😱", n: "Afraid" }, { g: "❤️", n: "Heart" }, { g: "💔", n: "Broken heart" },
-  { g: "🤲", n: "Open hands" }, { g: "🙏", n: "Prayer" }, { g: "👨", n: "Man" },
-  { g: "👩", n: "Woman" }, { g: "👧", n: "Girl" }, { g: "👦", n: "Boy" },
-  { g: "👵", n: "Grandmother" }, { g: "👴", n: "Grandfather" }, { g: "🐶", n: "Dog" },
-  { g: "🕊️", n: "Dove" }, { g: "🌳", n: "Tree" }, { g: "🏠", n: "Home" },
-];
 type Menu = "tools" | "more" | "phase";
-type Panel = "piece" | "notes" | "add" | "objects" | "snaps";
+type Panel = "piece" | "notes" | "add" | "snaps" | GroupId;
+const GROUP_ICONS = { people: "people", things: "things", lines: "lines", feelings: "face" } as const;
+const isGroup = (p: Panel | null): p is GroupId => !!p && p in GROUP_ICONS;
 /** Same condition as the small-screen layout in board.css. */
 const SMALL = "(max-width:700px),(max-height:500px)";
 const SHORTCUTS: [string, string][] = [
@@ -82,7 +71,6 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   const [panMode, setPanMode] = useState(false);
   const [idle, setIdle] = useState(false);
   const [menu, setMenuState] = useState<Menu | null>(null);
-  const [sub, setSub] = useState<"emoji" | "lines" | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [pal, setPal] = useState(false);
   const [client, setClient] = useState(false);
@@ -339,7 +327,6 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
 
   const setMenu = useCallback((m: Menu | null) => {
     setMenuState(m);
-    setSub(null);
   }, []);
 
   // A press anywhere else closes the open menu.
@@ -473,6 +460,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
       }
       if (e.key === "Escape") {
         setTool(null); setPicking(false); setGroupSel([]); setCtx(null); setMenu(null); setPal(false); setDialog(null);
+        setPanel((p) => (p === "add" || isGroup(p) ? null : p));
         setClient(false);
         return;
       }
@@ -548,7 +536,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
       } else {
         // Tap/click on empty board: drop selection (palette hides with selRep).
         setSel(0);
-        setPanel((p) => (p === "notes" || (p === "objects" && !window.matchMedia(SMALL).matches) ? p : null));
+        setPanel((p) => (p === "notes" || (isGroup(p) && !window.matchMedia(SMALL).matches) ? p : null));
       }
       return;
     }
@@ -694,7 +682,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
       // A tap (not a pan drag) on empty board also deselects.
       if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6) {
         setSel(0);
-        setPanel((p) => (p === "notes" || (p === "objects" && !window.matchMedia(SMALL).matches) ? p : null));
+        setPanel((p) => (p === "notes" || (isGroup(p) && !window.matchMedia(SMALL).matches) ? p : null));
       }
       dragRef.current = null;
       return;
@@ -827,16 +815,39 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     toast(`${dupCount > 1 ? `${dupCount} × ${d.label}` : d.label} added — drag to place`);
   };
 
-  /** Add one Tools-menu item in a free spot and return it. */
-  const addItem = (part: Pick<Rep, "kind" | "label"> & Partial<Rep>) => {
+  /** Add an item (or several) in a free spot and return the last one. */
+  const addItem = (part: Pick<Rep, "kind" | "label"> & Partial<Rep>, count = 1) => {
     pushHist();
-    const n: Rep = {
-      id: ++seqRef.current, c: skin === "slate" ? "#FFFDF8" : INK,
-      ...freeSpot(), rot: 0, size: 100, notes: "", ...part,
-    };
-    applyReps([...repsRef.current, n]);
+    let n!: Rep;
+    for (let i = 0; i < count; i++) {
+      n = {
+        id: ++seqRef.current, c: skin === "slate" ? "#FFFDF8" : INK,
+        ...freeSpot(), rot: 0, size: 100, notes: "", ...part,
+      };
+      if (part.x !== undefined && part.y !== undefined) {
+        n.x = Math.min(94, part.x + i * 4);
+        n.y = Math.min(92, part.y + i * 3);
+      }
+      applyReps([...repsRef.current, n]);
+    }
     setMoves((m) => m + 1);
     return n;
+  };
+
+  /** Add any piece from the groups: where it was dropped, or in a free spot. */
+  const addPiece = (p: Piece, at?: { x: number; y: number }) => {
+    if (p.type === "field") return addField(fieldDef(p.id), at);
+    if (p.type === "token" || p.type === "line") {
+      const { x, y } = at ?? freeSpot();
+      if (p.type === "token") addReps(p.kind, p.c, x, y, dupCount);
+      else addReps("line", skin === "slate" ? "#FFFDF8" : INK, x, y, dupCount);
+      return;
+    }
+    const part = p.type === "emoji" ? { kind: "emoji" as const, glyph: p.glyph } : { kind: "arrow" as const };
+    setSel(addItem({ ...part, label: p.label, ...at }, dupCount).id);
+    toast(p.type === "arrow"
+      ? "Arrow added — drag to place it, or its round handle to turn"
+      : `${dupCount > 1 ? `${dupCount} × ${p.label}` : p.label} added — drag to place`);
   };
 
   const addStroke = (pts: [number, number][], t: "pen" | "brush") => {
@@ -863,13 +874,13 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   const onBoardDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     try {
-      const d = JSON.parse(e.dataTransfer.getData("text/plain")) as { kind: RepKind; c: string; field?: string };
+      const d = JSON.parse(e.dataTransfer.getData("text/plain")) as { piece?: string };
+      const piece = pieceById(d.piece ?? "");
       const b = boardRef.current?.getBoundingClientRect();
-      if (!b) return;
+      if (!b || !piece) return;
       const x = Math.max(4, Math.min(94, ((e.clientX - b.left) / b.width) * 100));
       const y = Math.max(6, Math.min(92, ((e.clientY - b.top) / b.height) * 100));
-      if (d.field) addField(fieldDef(d.field), { x, y });
-      else addReps(d.kind, d.c, x, y, dupCount);
+      addPiece(piece, { x, y });
     } catch { /* foreign drag */ }
   };
 
@@ -915,12 +926,6 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
       const n = addItem({ kind: "text", label: "Text" });
       setSel(n.id);
       openLabelEditor(n.id);
-    } else if (t === "arrow") {
-      setSel(addItem({ kind: "arrow", label: "Arrow" }).id);
-      toast("Arrow added — drag to place it, or its round handle to turn");
-    } else if (t === "line") {
-      const at = freeSpot();
-      addReps("line", skin === "slate" ? "#FFFDF8" : INK, at.x, at.y, 1);
     } else if (t === "image") fileRef.current?.click();
     else if (t === "pen" || t === "brush") {
       setSel(0);
@@ -993,6 +998,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   const subtitle = [info.client && `Client: ${info.client}`, PHASES[phase]].filter(Boolean).join(" · ");
   const started = running || secs > 0;
   const saveProblem = saveState !== "just now";
+  const groupName = PIECE_GROUPS.find((g) => g.id === panel)?.name;
 
   /** Where the turn handle sits: just outside the figure, on the side it faces. */
   const handleAt = (r: Rep) => {
@@ -1049,27 +1055,47 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     </>
   );
 
-  const pieceButtons = TOKEN_DEFS.map((t) => (
+  const pieceButton = (p: Piece) => {
+    const long = p.type === "arrow" || (p.type === "field" && fieldDef(p.id).w !== fieldDef(p.id).h);
+    return (
+      <button
+        key={p.id} data-piece={p.id} title={p.label} aria-label={`Add ${p.label.toLowerCase()}`} draggable
+        onDragStart={(e) => {
+          e.dataTransfer.setData("text/plain", JSON.stringify({ piece: p.id }));
+          e.dataTransfer.effectAllowed = "copy";
+        }}
+        onClick={() => {
+          addPiece(p);
+          // The phone's sheet covers the board, so it makes way; a laptop's group stays open for the next one.
+          if (window.matchMedia(SMALL).matches) setPanel(null);
+        }}
+      >
+        <span className={`piece${long ? " long" : ""}`}>
+          {p.type === "field" ? <FieldSvg id={p.id} color={fieldDef(p.id).c} />
+            : p.type === "token" ? <TokenSvg kind={p.kind} color={p.c} />
+              : p.type === "line" ? <TokenSvg kind="line" color={INK} />
+                : p.type === "arrow" ? <RepGlyph r={{ id: 0, kind: "arrow", label: "", c: INK, x: 0, y: 0, rot: 0, size: 30, notes: "" }} />
+                  : <span className="em" aria-hidden="true">{p.glyph}</span>}
+        </span>
+      </button>
+    );
+  };
+
+  const groupButton = (id: GroupId) => (
     <button
-      key={t.kind}
-      data-add={t.kind}
-      data-c={t.c}
-      title={`Add ${t.label.toLowerCase()}`}
-      draggable
-      onDragStart={(e) => {
-        e.dataTransfer.setData("text/plain", JSON.stringify({ kind: t.kind, c: t.c }));
-        e.dataTransfer.effectAllowed = "copy";
-      }}
-      onClick={() => {
-        const at = freeSpot();
-        addReps(t.kind, t.c, at.x, at.y, dupCount);
-        if (panel === "add") setPanel(null);
-      }}
+      key={id} id={`btn-${id}`} className={panel === id ? "on" : ""} aria-expanded={panel === id}
+      title={`Choose from ${id}`} onClick={() => { setMenu(null); setPanel(panel === id ? null : id); }}
     >
-      <span className="piece"><TokenSvg kind={t.kind} color={t.c} /></span>
-      {t.label}
+      <Icon n={GROUP_ICONS[id]} />{PIECE_GROUPS.find((g) => g.id === id)!.name}
     </button>
-  ));
+  );
+
+  /** Phone sheet: jump to a group without leaving the one list. */
+  const jumpTo = (id: string) => {
+    const body = document.querySelector<HTMLElement>(".b-side .b-body");
+    const to = document.getElementById(`add-${id}`);
+    if (body && to) body.scrollTop += to.getBoundingClientRect().top - body.getBoundingClientRect().top - 12;
+  };
 
   const snapList = snaps.length === 0 ? (
     <p className="b-empty">No snapshots yet. Take one to keep a moment. Your client sees their names on the summary.</p>
@@ -1119,18 +1145,6 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
     ))
   );
 
-  const emojiGrid = (
-    <div className="emoji-grid" role="group" aria-label="Choose an emoji">
-      {EMOJIS.map((m) => (
-        <button key={m.n} title={m.n} aria-label={m.n} onClick={act(() => {
-            setPanel((p) => (p === "add" ? null : p));
-          setSel(addItem({ kind: "emoji", label: m.n, glyph: m.g }).id);
-          toast(`${m.n} added — drag to place`);
-        })}>{m.g}</button>
-      ))}
-    </div>
-  );
-
   const menuButton = (m: Menu) => ({
     "aria-haspopup": "true" as const,
     "aria-expanded": menu === m,
@@ -1138,7 +1152,7 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
   });
 
   return (
-    <section className={`room${client ? " client" : ""}${panel && !client ? " open" : ""}${idle ? " idle" : ""}`}>
+    <section className={`room${client ? " client" : ""}${panel && !client ? " open" : ""}${isGroup(panel) && !client ? " left" : ""}${idle ? " idle" : ""}`}>
       {!client && (
         <header className="b-bar">
           <Link href="/dashboard" className="b-btn" aria-label="Your rooms" title="Your rooms"><Icon n="back" /></Link>
@@ -1171,8 +1185,11 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
 
       {!client && (
         <nav className="b-rail" aria-label="Add a piece">
-          {pieceButtons}
-          <button id="btnObjects" className={panel === "objects" ? "on" : ""} aria-pressed={panel === "objects"} title="People, nature, bonds and home" onClick={() => setPanel(panel === "objects" ? null : "objects")}><Icon n="things" />Objects</button>
+          {groupButton("people")}
+          {ROLE_PIECES.map(pieceButton)}
+          {groupButton("things")}
+          {groupButton("lines")}
+          {groupButton("feelings")}
           <hr />
           <button id="btnTools" title="Tools (Ctrl+E)" {...menuButton("tools")}><Icon n="tools" />Tools</button>
         </nav>
@@ -1331,10 +1348,10 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
       )}
 
       {panel && !client && (
-        <aside className={`b-side at-${panel}`} aria-label={panel === "notes" ? "Private notes" : panel === "piece" ? "Selected piece" : panel === "add" ? "Add a piece" : panel === "objects" ? "Objects" : "Snapshots"}>
+        <aside className={`b-side at-${panel}`} aria-label={panel === "notes" ? "Private notes" : panel === "piece" ? "Selected piece" : panel === "add" ? "Add a piece" : groupName ?? "Snapshots"}>
           <div className="b-tabs">
-            {panel === "add" || panel === "objects" || panel === "snaps" ? (
-              <h2>{panel === "add" ? "Add a piece" : panel === "objects" ? "Objects" : "Snapshots"}</h2>
+            {panel === "add" || groupName || panel === "snaps" ? (
+              <h2>{panel === "add" ? "Add a piece" : groupName ?? "Snapshots"}</h2>
             ) : (
               <>
                 <button aria-pressed={panel === "piece"} onClick={() => setPanel("piece")}>Piece</button>
@@ -1343,43 +1360,35 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
             )}
             <button className="shut" aria-label="Close panel" onClick={() => setPanel(null)}><Icon n="x" /></button>
           </div>
+          {panel === "add" && (
+            <div className="b-jump" role="group" aria-label="Jump to a group">
+              {PIECE_GROUPS.map((g) => <button key={g.id} onClick={() => jumpTo(g.id)}>{g.name}</button>)}
+              <button onClick={() => jumpTo("more")}>More</button>
+            </div>
+          )}
           <div className="b-body">
+            {PIECE_GROUPS.filter((g) => panel === "add" || panel === g.id).map((g) => {
+              const name = panel === "add" && g.id === "people" ? "People and roles" : g.name;
+              return (
+                <section key={g.id} id={`add-${g.id}`} className="b-group" aria-label={name}>
+                  {panel === "add" && <h3>{name}</h3>}
+                  <div className="b-pieces">
+                    {g.items.map(pieceButton)}
+                    {panel === "add" && g.id === "people" && ROLE_PIECES.map(pieceButton)}
+                  </div>
+                </section>
+              );
+            })}
             {panel === "add" && (
-              <div className="b-pieces">
-                <button className="wide" id="addObjects" onClick={() => setPanel("objects")}><Icon n="things" />Objects: people, nature, bonds, home</button>
-                {pieceButtons}
-                <button data-tool="line" onClick={() => toolAction("line")}><span className="piece"><TokenSvg kind="line" color={INK} /></span>Line</button>
-                <button data-tool="arrow" onClick={() => toolAction("arrow")}><Icon n="arrow" />Arrow</button>
-                <button data-tool="text" onClick={() => toolAction("text")}><Icon n="text" />Text</button>
-                <button data-tool="emoji" aria-expanded={sub === "emoji"} onClick={() => setSub(sub === "emoji" ? null : "emoji")}><Icon n="face" />Emoji</button>
-                <button data-tool="image" onClick={() => toolAction("image")}><Icon n="picture" />Picture</button>
-                <button data-tool="pen" onClick={() => toolAction("pen")}><Icon n="pen" />Draw</button>
-              </div>
-            )}
-            {panel === "add" && sub === "emoji" && emojiGrid}
-            {panel === "objects" && FIELD_GROUPS.map((g) => (
-              <section key={g.name} className="b-group" aria-label={g.name}>
-                <h3>{g.name}</h3>
+              <section id="add-more" className="b-group" aria-label="More">
+                <h3>More</h3>
                 <div className="b-pieces">
-                  {g.items.map((d) => (
-                    <button
-                      key={d.id} data-field={d.id} title={`Add ${d.label.toLowerCase()}`} draggable
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData("text/plain", JSON.stringify({ field: d.id }));
-                        e.dataTransfer.effectAllowed = "copy";
-                      }}
-                      onClick={() => {
-                        addField(d);
-                        if (window.matchMedia(SMALL).matches) setPanel(null);
-                      }}
-                    >
-                      <span className={`piece${d.w === d.h ? "" : " long"}`}><FieldSvg id={d.id} color={d.c} /></span>
-                      {d.label}
-                    </button>
-                  ))}
+                  <button data-tool="text" title="Text" aria-label="Add text" onClick={() => toolAction("text")}><Icon n="text" /></button>
+                  <button data-tool="image" title="Picture" aria-label="Add a picture" onClick={() => toolAction("image")}><Icon n="picture" /></button>
+                  <button data-tool="pen" title="Draw" aria-label="Draw" onClick={() => toolAction("pen")}><Icon n="pen" /></button>
                 </div>
               </section>
-            ))}
+            )}
             {panel === "snaps" && <div className="b-snaps">{snapList}</div>}
             {panel === "notes" && (
               <>
@@ -1446,19 +1455,11 @@ export default function BoardRoom({ roomId }: { roomId: string }) {
           ))}
           {menu === "tools" && (
             <>
-              <button data-tool="text" onClick={() => toolAction("text")}><Icon n="text" />Text</button>
-              <button data-tool="lines" aria-expanded={sub === "lines"} onClick={() => setSub(sub === "lines" ? null : "lines")}><Icon n="arrow" />Arrow or line</button>
-              {sub === "lines" && (
-                <div className="b-two">
-                  <button className="line" data-tool="arrow" onClick={() => toolAction("arrow")}>Arrow</button>
-                  <button className="line" data-tool="line" onClick={() => toolAction("line")}>Line</button>
-                </div>
-              )}
-              <button data-tool="emoji" aria-expanded={sub === "emoji"} onClick={() => setSub(sub === "emoji" ? null : "emoji")}><Icon n="face" />Emoji</button>
-              {sub === "emoji" && emojiGrid}
-              <button data-tool="image" onClick={() => toolAction("image")}><Icon n="picture" />Picture</button>
-              <button data-tool="pen" onClick={() => toolAction("pen")}><Icon n="pen" />Pen and brush</button>
-              <hr />
+              {/* On a phone these three are in the Add sheet. */}
+              <button className="not-small" data-tool="text" onClick={() => toolAction("text")}><Icon n="text" />Text</button>
+              <button className="not-small" data-tool="image" onClick={() => toolAction("image")}><Icon n="picture" />Picture</button>
+              <button className="not-small" data-tool="pen" onClick={() => toolAction("pen")}><Icon n="pen" />Draw</button>
+              <hr className="not-small" />
               <button data-tool="group" onClick={() => toolAction("group")}><Icon n="group" />Group pieces</button>
               {selRep?.gid && <button data-tool="ungroup" onClick={() => toolAction("ungroup")}><Icon n="ungroup" />Ungroup</button>}
               <button className="not-small" data-tool="hand" aria-pressed={panMode} onClick={() => toolAction("hand")}><Icon n="move" />{panMode ? "Stop moving the board" : "Move the board"}</button>
