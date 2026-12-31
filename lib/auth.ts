@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { magicLink } from "better-auth/plugins";
 import { getDb, schema } from "./db";
+import { signInEmail } from "./sign-in-email";
 
 /**
  * Better Auth (magic-link sign-in) over Neon via Drizzle.
@@ -20,7 +21,7 @@ export const auth = betterAuth({
   baseURL: process.env.BETTER_AUTH_URL ?? "https://myfc.work",
   plugins: [
     magicLink({
-      // 15 min: BA default is 5 min, too tight when switching mail app/device.
+      // 15 min (the email says so too): BA default is 5 min, too tight when switching mail app/device.
       expiresIn: 900,
       sendMagicLink: async ({ email, url }) => {
         const apiKey = process.env.RESEND_API_KEY;
@@ -38,15 +39,7 @@ export const auth = betterAuth({
           body: JSON.stringify({
             from,
             to: [email],
-            subject: "Your MyFC sign-in link",
-            html: `<div style="font-family:system-ui,sans-serif;max-width:480px;margin:0 auto">
-              <h1 style="font-size:24px">Welcome to MyFC</h1>
-              <p>Click below to sign in. This link expires soon and can only be used once.</p>
-              <p><a href="${url}" style="display:inline-block;background:#B5502A;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none">Sign in to MyFC</a></p>
-              <p style="color:#666;font-size:13px">Or paste this link into your browser:<br><a href="${url}">${url}</a></p>
-              <p style="color:#666;font-size:13px">If you didn't request this, you can ignore this email.</p>
-            </div>`,
-            text: `Sign in to MyFC (link expires soon, single use):\n\n${url}\n\nIf you didn't request this, ignore this email.`,
+            ...signInEmail(url),
           }),
         });
         if (!res.ok) {
