@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useSoftPaint } from "@/components/softPaint";
 
 /** Field objects: the drawn pieces. A rep stores the id in `glyph`; lib/pieces.ts says where each is offered. */
 export interface FieldDef {
@@ -256,12 +257,15 @@ const DRAW: Record<string, (c: string) => ReactNode> = {
 
 export function FieldSvg({ id, color }: { id?: string; color: string }) {
   const d = fieldDef(id);
+  const soft = useSoftPaint(color, d.w === d.h ? undefined : d.h);
+  const flat = d.id === "circle"; // only an outline
   return (
     <svg
       viewBox={d.w === d.h ? "0 0 100 100" : `0 0 ${d.w} ${d.h}`} preserveAspectRatio={d.id === "circle" ? "none" : undefined}
       aria-hidden="true" style={{ width: "100%", height: "100%", display: "block", overflow: "visible" }}
     >
-      {DRAW[d.id](color)}
+      {!flat && soft.defs}
+      {DRAW[d.id](flat ? color : soft.paint)}
     </svg>
   );
 }
